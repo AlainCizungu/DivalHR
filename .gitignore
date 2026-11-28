@@ -28,3 +28,6 @@ test-results/
 .vscode/
 *.iml
 .DS_Store
+
+# OPS-PROD-001: read-only preflight evidence is operator-local, never committed
+preflight-evidence/

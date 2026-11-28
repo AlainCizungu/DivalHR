@@ -34,7 +34,7 @@ Until each of these exists, the corresponding boundary **fails closed** and noth
 | Prerequisite (operator, outside Git)                                              | If missing                                                                 |
 | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | AWS account, one region, a named operator identity with the `operator-deploy` policy | Nothing can be provisioned; the Terraform has no default region            |
-| DNS zone for `divalhr.com`; ACM certificate (DNS-validated) for the three names    | No load-balancer listener; `certificate_arn` has no default                |
+| DNS zone for `divalhr.com`; ACM certificate (DNS-validated, **ISSUED before provisioning**) for the three names | No load-balancer listener; `certificate_arn` has no default; Terraform cannot create the HTTPS listener without it |
 | Transactional e-mail provider, its SPF/DKIM/DMARC DNS, SMTP credentials            | `config/mail.env` absent: Core cannot start, **onboarding is refused**; mail leaves only through the SES SMTP VPC endpoint |
 | Alarm destination `contact@dival.ai` confirms the SNS subscription                 | Alarms fire into an unconfirmed subscription: acceptance item fails        |
 | A host image (AMI) with Docker Engine and the Compose plugin, AWS CLI v2, git, python3, curl, openssl, Node.js 24 (the repository engine line, >=24.21.0 <25), the SSM agent | Deployment stops at the first missing tool (final realm verification needs Node) |
@@ -56,29 +56,35 @@ the application-consistent backup (section 9).
 
 Not part of LAUNCH-002. Listed so the first execution is mechanical and every step leaves evidence:
 
-1. **Provision** (`infrastructure/production/terraform`, operator credentials): `terraform init/plan/apply` with the
-   variables `region`, `ami_id`, `certificate_arn` and `email_submission_port` if not 587. Review the plan with the
-   founder first. The launch-lock parameter is created `CLOSED`.
-2. **DNS and certificate** (separately approved): validate the ACM certificate; point `divalhr.com`, `www` and `app` at
-   the load balancer. `manage_dns` stays `false` unless the founder approves Route 53 management.
-3. **Confirm the data volume**: `sudo ops/production/prepare-data-volume.sh --volume-id <vol-...> --format`, the AWS
+1. **Read-only preflight, then the certificate** (each separately approved). First run the read-only preflight
+   (`bash ops/production/preflight.sh run --region us-east-1 ...`, [OPS-PRODUCTION-PREFLIGHT](OPS-PRODUCTION-PREFLIGHT.md));
+   it changes nothing. The ACM certificate for `divalhr.com`, `www.divalhr.com` and `app.divalhr.com` must then be
+   **requested and DNS-validated until it is ISSUED _before_ provisioning**: the HTTPS listener needs `certificate_arn` when
+   Terraform applies, so the certificate cannot be validated afterwards.
+2. **Provision** (`infrastructure/production/terraform`, operator credentials): `terraform init/plan/apply` with the
+   variables `region`, `availability_zones`, `ami_id`, `certificate_arn` and `email_submission_port` if not 587 (template:
+   `infrastructure/production/terraform/operator.tfvars.example`). Review the plan with the founder first. The launch-lock
+   parameter is created `CLOSED`.
+3. **DNS records** (separately approved): point `divalhr.com`, `www` and `app` at the load balancer. `manage_dns` stays
+   `false` unless the founder approves Route 53 management.
+4. **Confirm the data volume**: `sudo ops/production/prepare-data-volume.sh --volume-id <vol-...> --format`, the AWS
    encryption check (section 3), then `--confirm-encrypted`.
-4. **Host configuration** (root-only files in `/srv/divalhr-prod/config/`, written through Session Manager; one value
+5. **Host configuration** (root-only files in `/srv/divalhr-prod/config/`, written through Session Manager; one value
    per file, never in Git): `region`, `registry` (the private ECR host), `vpc-cidr` (the VPC range), `backup-bucket`.
-5. **Secrets**: `ops/production/secrets-bootstrap.sh --region <region>` from the workstation creates every generated secret
+6. **Secrets**: `ops/production/secrets-bootstrap.sh --region <region>` from the workstation creates every generated secret
    in Secrets Manager (never shown, never overwritten). The operator stores the e-mail provider's SMTP password as the
    secret `divalhr/production/mail/DIVALHR_MAIL_PASSWORD` from the provider's console.
-6. **E-mail (Amazon SES)**: verify the sending identity and SPF/DKIM/DMARC, obtain SES production access, create the SMTP
+7. **E-mail (Amazon SES)**: verify the sending identity and SPF/DKIM/DMARC, obtain SES production access, create the SMTP
    credentials. Write `config/mail.env` with `PROD_MAIL_HOST=email-smtp.<region>.amazonaws.com` (the VPC SMTP endpoint, private
    DNS; any other host is refused), `PROD_MAIL_PORT` (587 unless `email_submission_port` was changed), `PROD_MAIL_FROM`,
    `PROD_MAIL_USERNAME` (non-secret values). Until this file exists the deployment refuses.
-7. **Images**: `ops/production/mirror-images.sh` (Caddy and PostgreSQL by digest), then
+8. **Images**: `ops/production/mirror-images.sh` (Caddy and PostgreSQL by digest), then
    `ops/production/build-push.sh <sha>` for the release.
-8. **Verification evidence**: run the full verification of the exact release on the verification host (the
+9. **Verification evidence**: run the full verification of the exact release on the verification host (the
    `ops/hr-dev` rehearsal), keeping its checksummed run directory.
-9. **First deployment**: `bash ops/production/deploy.sh <sha> --evidence-run <run dir> --approval <reference> --first-run`.
-10. **Restore drill** (section 9): the first production deployment is **not accepted** until one complete drill passes.
-11. **Acceptance**: `bash ops/production/accept.sh --evidence-dir <dir>` with the launch lock closed (section 12). It needs
+10. **First deployment**: `bash ops/production/deploy.sh <sha> --evidence-run <run dir> --approval <reference> --first-run`.
+11. **Restore drill** (section 9): the first production deployment is **not accepted** until one complete drill passes.
+12. **Acceptance**: `bash ops/production/accept.sh --evidence-dir <dir>` with the launch lock closed (section 12). It needs
     the synthetic-tenant inputs of [LAUNCH-002-ACCEPTANCE-TENANT](security/LAUNCH-002-ACCEPTANCE-TENANT.md) and stops before
     the browser journeys when any is missing. The run ends `PENDING_CLEANUP` and exits 3, never PASS: the operator then disables
     the synthetic first-administrator identity in the realm console and runs `accept.sh --evidence-dir <dir> --finalize`,
@@ -226,8 +232,8 @@ Single host and zone (a failure is a recovery of up to the 8 h target, not a fai
 maintenance windows at deployments; no blue/green; the load balancer to host hop is TLS to an internal-CA certificate the
 load balancer does not validate, inside private subnets; images and the Keycloak extension are built off-host; the first
 drill uses the same host as production. **Cost drivers** (an unverified planning estimate of roughly USD 200 to 300 per
-month in a US region; produce a real estimate with the AWS Pricing Calculator before provisioning): the EC2 host, the load
-balancer, WAF, nine interface VPC endpoints (the largest fixed item after the host), EBS and snapshots, Secrets Manager,
+month in a US region; itemised with assumptions in [OPS-PRODUCTION-PREFLIGHT](OPS-PRODUCTION-PREFLIGHT.md) section 6; re-check it in the AWS Pricing Calculator before provisioning): the EC2 host, the load
+balancer, WAF, ten interface VPC endpoints (nine platform endpoints plus the SES SMTP endpoint: the largest fixed item, a little above the host itself), EBS and snapshots, Secrets Manager,
 CloudWatch alarms and logs, the Route 53 health check, S3 and ECR storage, and the e-mail provider. **Out of scope**:
 customer onboarding, retention activation, statutory packs, real payment or partner integrations, native apps, AI
 decisions, multi-region, SLA or certification, LAUNCH-003.
