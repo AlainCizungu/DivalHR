@@ -17,7 +17,7 @@ It never automates the registrar. The owner changes the GoDaddy nameservers by h
 
 1. Route 53 becomes authoritative for `divalhr.com`. GoDaddy parking or forwarding records are **not** copied.
 2. One public ACM certificate in `us-east-1` for exactly `divalhr.com`, `www.divalhr.com` and `app.divalhr.com`. No wildcard.
-3. SES identity `divalhr.com` with Easy DKIM.
+3. SES identity `divalhr.com` with Easy DKIM, requested as exactly `NextSigningKeyLength=RSA_2048_BIT` (the SES v2 enum; the shortened `RSA_2048` is invalid and refused).
 4. Custom MAIL FROM `mail.divalhr.com` with `BehaviorOnMxFailure=REJECT_MESSAGE` (fail closed).
 5. MAIL FROM SPF `v=spf1 include:amazonses.com -all`, plus the SES-required MX record.
 6. DMARC `v=DMARC1; p=none; pct=100; adkim=r; aspf=r`. No aggregate-report address in this story.
@@ -60,6 +60,12 @@ bash ops/production/dns-email.sh check-evidence <evidence directory> --expect-co
 a local ledger, so the same approval can never authorize a second run. A refused or blocked run that wrote nothing consumes nothing, and
 a run that finds everything already in place needs no approval to complete. A part-way failure is resumed with a new approval.
 
+**Sanitized environment.** The tool reads `OPS_APPROVAL` and `OPS_SES_CONTACT` once at start-up and then removes every `OPS_` variable
+from its own process environment. Every child process (`aws`, `dig`, `git` and the shared binding helper) receives a sanitized
+environment that keeps only the AWS credential and region variables and the basics needed to run (`PATH`, `HOME`, locale, proxy and
+CA settings), so neither the approval nor the contact can reach a child process. The SES payload file is mode 0600 and is removed in
+a `finally` block, whether or not the call succeeds.
+
 Exit codes: `0` stage complete; `3` blocked (the result is recorded, nothing is recreated); `2` refused; `4` the redaction check
 failed and nothing was written.
 
@@ -71,10 +77,10 @@ failed and nothing was written.
 | `prepare-dns-email` | yes | Re-reads everything, stops before any write on a foreign or ambiguous resource, then, idempotently: creates one public hosted zone, requests one exact three-name certificate, creates the SES identity, configures the fail-closed custom MAIL FROM, and creates only the approved records. Writes the four Route 53 nameservers to a local file |
 | `verify-delegation` | none | Public delegation must match the Route 53 zone on two public resolvers (`MATCH`/`MISMATCH`) and the zone SOA must be answered authoritatively |
 | `submit-ses-production-access` | one | Only after delegation `MATCH` and SES identity, DKIM and MAIL FROM readiness (bounded wait): submits **once** for transactional mail, English, low volume. Never resubmits a pending, approved or denied request |
-| `verify` | none | Bounded wait for the certificate to reach `ISSUED` with exactly the three names; SES identity, DKIM and MAIL FROM `SUCCESS`; fail-closed MAIL FROM; the public DMARC, MAIL FROM MX and SPF facts exist; the production-access status. A timeout blocks and never recreates |
+| `verify` | none | Requires `prepare-dns-email`, `verify-delegation` and `submit-ses-production-access` to be `DONE`. Bounded wait for the certificate to reach `ISSUED` with exactly the three names; SES identity, DKIM and MAIL FROM `SUCCESS`; fail-closed MAIL FROM; the public DMARC, MAIL FROM MX and SPF facts exist; the production-access status. A timeout blocks and never recreates |
 
 A stage runs only after its prerequisites are `DONE` (`prepare-dns-email` after `inspect`; `verify-delegation` and `verify` after
-`prepare-dns-email`; submission after `verify-delegation`). A blocked `inspect` must be fixed and re-run first.
+`prepare-dns-email`; submission after `verify-delegation`; final `verify` after all three of `prepare-dns-email`, `verify-delegation` and `submit-ses-production-access`). A blocked `inspect` must be fixed and re-run first.
 
 Records created (all `CREATE`, TTL 300, only when missing, never overwritten): three ACM validation CNAMEs, three SES Easy-DKIM
 CNAMEs, the `mail.divalhr.com` MX and SPF TXT, and the `_dmarc.divalhr.com` TXT. **No** apex, `www` or `app` A, AAAA, ALIAS or CNAME
@@ -105,6 +111,11 @@ the command line.
 - The hosted-zone caller reference and the certificate idempotency token are stable; the workflow's own zone is recognised by its
   caller reference, its certificate and identity by an intent recorded in local state **before** each write.
 - Local fingerprints are persisted before the next stage; an existing resource that does not match is a stop, never a replacement.
+- **An uncertain SES request is never reported as submitted.** AWS is the authority: a `PENDING` or `APPROVED` account is reported and never
+  resubmitted. A locally confirmed write that AWS does not show yet is `SUBMITTED`. A local intent **without** confirmation (the call timed
+  out or failed, or its response was lost) with nothing visible in AWS is `UNKNOWN` and blocking: "delivery uncertain; do not resubmit
+  without a new architecture decision". The confirmation is persisted before the evidence is written. An absent production-access
+  request blocks final verification; a pending one does not, because the review is external.
 - No automatic deletion or rollback. A foreign, ambiguous or conflicting resource stops the run and needs a new decision.
 
 ## 7. Evidence

@@ -81,7 +81,7 @@ PREREQ = {
     "prepare-dns-email": ("inspect",),
     "verify-delegation": ("prepare-dns-email",),
     "submit-ses-production-access": ("prepare-dns-email", "verify-delegation"),
-    "verify": ("prepare-dns-email",),
+    "verify": ("prepare-dns-email", "verify-delegation", "submit-ses-production-access"),
 }
 EXIT_OK, EXIT_BLOCKED, EXIT_REFUSED, EXIT_EVIDENCE = 0, 3, 2, 4
 # Bounded waits (seconds): ACM validation records appear in moments; SES and ACM verification can take longer.
@@ -148,6 +148,8 @@ DENIED = re.compile(r"AccessDenied|UnauthorizedOperation|UnauthorizedAccess|not 
 NOT_FOUND = re.compile(r"NotFoundException|NoSuchHostedZone|ResourceNotFound|NoSuchEntity|does not exist", re.I)
 EXISTS = re.compile(r"AlreadyExists|HostedZoneAlreadyExists|ConflictException", re.I)
 
+# The exact AWS SES v2 enum for Easy DKIM (RSA_2048_BIT or RSA_1024_BIT; the shortened RSA_2048 is invalid).
+DKIM_KEY_LENGTH = "NextSigningKeyLength=RSA_2048_BIT"
 ZONE_ID = re.compile(r"Z[0-9A-Z]{8,32}")
 NS_HOST = re.compile(r"ns-\d{1,4}\.awsdns-\d{2}\.(com|net|org|co\.uk)")
 CERT_ARN = re.compile(r"arn:aws:acm:us-east-1:\d{12}:certificate/[0-9a-f-]{36}")
@@ -169,6 +171,28 @@ SCRUB.update(
         "validation-name": re.compile(r"\b_[0-9a-f]{20,}\b", re.I),
     }
 )
+
+
+# Operator-only inputs: read once at start-up, then removed from the process environment so that no child
+# process (aws, dig, git, the shared helper) can ever inherit them.
+OPERATOR: dict = {"approval": "", "contact": ""}
+CHILD_ENV_KEEP = re.compile(
+    r"PATH|HOME|USER|LOGNAME|TMPDIR|TZ|TERM|LANG|LC_[A-Z_]+|AWS_[A-Z0-9_]+|SSL_CERT_FILE|SSL_CERT_DIR|"
+    r"CURL_CA_BUNDLE|REQUESTS_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy"
+)
+
+
+def child_env() -> dict:
+    """The environment every child process receives: only what authenticates and resolves, never an OPS_ value."""
+    return {k: v for k, v in os.environ.items() if CHILD_ENV_KEEP.fullmatch(k) and not k.upper().startswith("OPS_")}
+
+
+def capture_operator_env() -> None:
+    OPERATOR["approval"] = os.environ.get("OPS_APPROVAL", "")
+    OPERATOR["contact"] = os.environ.get("OPS_SES_CONTACT", "")
+    sanitized = child_env()
+    os.environ.clear()
+    os.environ.update(sanitized)
 
 
 def now_utc() -> datetime.datetime:
@@ -245,7 +269,7 @@ def check_write_values(pair, parsed: dict, state_dir: Path | None) -> None:
         if not re.fullmatch(r"[0-9a-f]{32}", one(parsed, "--idempotency-token")):
             raise Refusal("request-certificate needs the workflow idempotency token")
     elif pair == ("sesv2", "create-email-identity"):
-        if one(parsed, "--email-identity") != APEX or one(parsed, "--dkim-signing-attributes") != "NextSigningKeyLength=RSA_2048":
+        if one(parsed, "--email-identity") != APEX or one(parsed, "--dkim-signing-attributes") != DKIM_KEY_LENGTH:
             raise Refusal("create-email-identity is only for the apex domain with Easy DKIM")
     elif pair == ("sesv2", "put-email-identity-mail-from-attributes"):
         if (
@@ -370,7 +394,7 @@ class Aws:
         cmd = ["aws", service, operation, "--region", self.region, "--output", "json", *args]
         status, data = "error", {}
         try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180, env=dict(os.environ, AWS_PAGER=""), check=False)
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180, env=dict(child_env(), AWS_PAGER=""), check=False)
         except FileNotFoundError as err:
             raise Refusal("the AWS CLI (aws) is not installed") from err
         except subprocess.TimeoutExpired:
@@ -408,7 +432,7 @@ def dig(rtype: str, name: str, server: str | None = None, extra=()) -> str | Non
         cmd.append(f"@{server}")
     cmd += [name, rtype]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=40, check=False)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=40, env=child_env(), check=False)
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return None
     return proc.stdout if proc.returncode == 0 else None
@@ -499,7 +523,7 @@ class Run:
         self.aws = Aws(args.region, self.dir)
         self.red = _shared.Redactor()
         self.red.literals = set()
-        self.approval = os.environ.get("OPS_APPROVAL", "")
+        self.approval = OPERATOR["approval"]
         self.consumed = False
         self.results: list = []
         self.started = now_utc()
@@ -799,7 +823,7 @@ def stage_prepare(run: Run) -> None:
     tokens = []
     if found["identity"] == "ABSENT":
         state.intent("ses_identity")
-        status, data = run.write("sesv2", "create-email-identity", "--email-identity", APEX, "--dkim-signing-attributes", "NextSigningKeyLength=RSA_2048")
+        status, data = run.write("sesv2", "create-email-identity", "--email-identity", APEX, "--dkim-signing-attributes", DKIM_KEY_LENGTH)
         if status != "ok":
             return run.add("ses_identity_create", "SES identity was created", "FAIL", "the identity could not be created", True)
         tokens = list(data.get("DkimAttributes", {}).get("Tokens", []))
@@ -936,19 +960,37 @@ def production_access(run: Run) -> str:
     return {"PENDING": "PENDING", "GRANTED": "APPROVED", "DENIED": "DENIED", "FAILED": "DENIED"}.get(review, "ABSENT")
 
 
+def access_status(run: Run, current: str) -> str:
+    """AWS is the authority; a local record only explains an account that shows no request yet.
+    - confirmed local write, account still shows nothing: SUBMITTED (the review has not appeared yet)
+    - local intent without confirmation, account shows nothing: UNKNOWN (delivery uncertain; never resent)
+    - no local record, account shows nothing: ABSENT"""
+    if current != "ABSENT":
+        return current
+    record = run.state.data["intents"].get("ses_account")
+    if not record:
+        return "ABSENT"
+    return "SUBMITTED" if record.get("status") == "confirmed" else "UNKNOWN"
+
+
 def stage_submit(run: Run) -> None:
     if not check_identity(run):
         return
-    contact = os.environ.get("OPS_SES_CONTACT", "")
+    contact = OPERATOR["contact"]
     state = run.state
     current = production_access(run)
     if contact:
         run.red.learn(clean_contact(contact))
-    if current in ("APPROVED", "PENDING", "DENIED") or state.has_intent("ses_account"):
-        shown = current if current != "ABSENT" else "SUBMITTED"
-        return run.add("production_access", "SES production access", shown, "never resubmitted by this workflow", shown in ("DENIED", "UNKNOWN"))
     if current == "UNKNOWN":
         return run.add("production_access", "SES production access", "UNKNOWN", "the account could not be read", True)
+    shown = access_status(run, current)
+    if shown == "UNKNOWN":
+        return run.add(
+            "production_access", "SES production access", "UNKNOWN",
+            "delivery uncertain; do not resubmit without a new architecture decision", True,
+        )
+    if shown != "ABSENT":
+        return run.add("production_access", "SES production access", shown, "never resubmitted by this workflow", shown == "DENIED")
     clean_contact(contact)
 
     def ready():
@@ -1016,7 +1058,12 @@ def stage_verify(run: Run) -> None:
             ok = [norm_value(rtype, l) for l in lines] == [norm_value(rtype, expected)] or norm_value(rtype, expected) in [norm_value(rtype, l) for l in lines]
             run.add(key, title, "PASS" if ok else "FAIL", "the value is never recorded", not ok)
     access = production_access(run)
-    run.add("production_access", "SES production-access status", access, "approval is external; a pending or not-yet-submitted request is not a blocker", access in ("DENIED", "UNKNOWN"))
+    access = access_status(run, access)
+    note = {
+        "ABSENT": "no production-access request exists: the authorized request has not been submitted",
+        "UNKNOWN": "delivery of the request is uncertain; do not resubmit without a new architecture decision",
+    }.get(access, "approval is external; a pending request is not a blocker")
+    run.add("production_access", "SES production-access status", access, note, access in ("ABSENT", "DENIED", "UNKNOWN"))
 
 
 STAGE_FN = {
@@ -1211,6 +1258,7 @@ def main(argv: list) -> int:
     check.add_argument("--expect-commit")
     sub.add_parser("operations")
     args = parser.parse_args(argv)
+    capture_operator_env()
     try:
         if args.command == "operations":
             for service, operation in sorted(READS):

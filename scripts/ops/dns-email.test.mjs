@@ -31,9 +31,16 @@ const COMMIT_FILES = ['ops/production/preflight.py', 'ops/production/dns-email.p
 
 const FAKE_AWS = String.raw`#!/usr/bin/env python3
 import hashlib, json, os, sys
+CFG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake-env.json")))
+def env_record(tool):
+    ops = sorted(k for k in os.environ if k.upper().startswith("OPS_"))
+    leaked = any(secret and secret in value for secret in CFG.get("secrets", []) for value in os.environ.values())
+    with open(CFG["FAKE_ENV_LOG"], "a") as fh:
+        fh.write(json.dumps({"tool": tool, "ops_env": ops, "secret_in_env": leaked, "names": sorted(os.environ)}) + "\n")
+env_record("aws")
 argv = sys.argv[1:]
 if argv[:2] == ["configure", "get"]:
-    print(os.environ.get("FAKE_CONFIGURED_REGION", ""))
+    print(CFG.get("FAKE_CONFIGURED_REGION", ""))
     sys.exit(0)
 service, op = argv[0], argv[1]
 flags, cur = {}, None
@@ -43,13 +50,13 @@ for token in argv[2:]:
         flags[cur] = []
     elif cur:
         flags[cur].append(token)
-path = os.environ["FAKE_STATE"]
+path = CFG["FAKE_STATE"]
 st = json.load(open(path))
 entry = {"argv": argv}
 def save():
     json.dump(st, open(path, "w"))
 def finish(code=0, out=None, err=None):
-    with open(os.environ["FAKE_AWS_LOG"], "a") as fh:
+    with open(CFG["FAKE_AWS_LOG"], "a") as fh:
         fh.write(json.dumps(entry) + "\n")
     if err:
         sys.stderr.write("An error occurred (%s) when calling %s: account 123456789012 arn:aws:iam::123456789012:user/op\n" % (err, op))
@@ -60,7 +67,7 @@ def count(key):
     st["counters"][key] = st["counters"].get(key, 0) + 1
     save()
     return st["counters"][key]
-if (service + " " + op) in os.environ.get("FAKE_DENY", "").split(","):
+if (service + " " + op) in CFG.get("FAKE_DENY", "").split(","):
     finish(254, err="AccessDenied")
 NS = ["ns-101.awsdns-12.com", "ns-202.awsdns-25.net", "ns-303.awsdns-37.org", "ns-404.awsdns-48.co.uk"]
 def zone_doc(z):
@@ -70,8 +77,8 @@ def md5(text):
 def cert_doc(arn):
     c = st["certs"][arn]
     n = count("describe-" + arn)
-    ready = n > int(os.environ.get("FAKE_ACM_RECORDS_AFTER", "0"))
-    issued = os.environ.get("FAKE_ACM_ISSUED") == "1" or (os.environ.get("FAKE_ACM_ISSUED_AFTER") and n >= int(os.environ["FAKE_ACM_ISSUED_AFTER"]))
+    ready = n > int(CFG.get("FAKE_ACM_RECORDS_AFTER", "0"))
+    issued = CFG.get("FAKE_ACM_ISSUED") == "1" or (CFG.get("FAKE_ACM_ISSUED_AFTER") and n >= int(CFG["FAKE_ACM_ISSUED_AFTER"]))
     options = []
     for d in c["names"]:
         o = {"DomainName": d, "ValidationStatus": "SUCCESS" if issued else "PENDING_VALIDATION"}
@@ -82,7 +89,7 @@ def cert_doc(arn):
 def identity_doc(name):
     i = st["identities"][name]
     n = count("identity")
-    ready = os.environ.get("FAKE_SES_READY") == "1" or (os.environ.get("FAKE_SES_READY_AFTER") and n >= int(os.environ["FAKE_SES_READY_AFTER"]))
+    ready = CFG.get("FAKE_SES_READY") == "1" or (CFG.get("FAKE_SES_READY_AFTER") and n >= int(CFG["FAKE_SES_READY_AFTER"]))
     doc = {"IdentityType": "DOMAIN", "VerifiedForSendingStatus": bool(ready), "DkimAttributes": {"SigningEnabled": True, "Status": "SUCCESS" if ready else "PENDING", "Tokens": i["tokens"]}, "MailFromAttributes": {}}
     if i.get("mail_from"):
         doc["MailFromAttributes"] = {"MailFromDomain": i["mail_from"], "BehaviorOnMxFailure": i["behavior"], "MailFromDomainStatus": "SUCCESS" if ready else "PENDING"}
@@ -142,6 +149,9 @@ if service == "acm" and op == "request-certificate":
     finish(0, {"CertificateArn": arn})
 if service == "sesv2" and op == "create-email-identity":
     name = flags["--email-identity"][0]
+    entry["dkim"] = flags.get("--dkim-signing-attributes")
+    if flags.get("--dkim-signing-attributes") != ["NextSigningKeyLength=RSA_2048_BIT"]:
+        finish(254, err="InvalidParameterValue")
     if name in st["identities"]:
         finish(254, err="AlreadyExistsException")
     tokens = [md5(name + str(i)) for i in range(3)]
@@ -168,6 +178,14 @@ if service == "sesv2" and op == "get-account":
 if service == "sesv2" and op == "put-account-details":
     payload = json.load(open(flags["--cli-input-json"][0][len("file://"):]))
     entry["payload_keys"] = sorted(payload)
+    mode = CFG.get("FAKE_PUT_ACCOUNT", "ok")
+    if mode == "fail":
+        finish(254, err="RequestTimeout")
+    if mode == "lost":
+        st["account"]["review"] = "PENDING"
+        st["account"]["submitted"] = st["account"].get("submitted", 0) + 1
+        save()
+        finish(254, err="RequestTimeout")
     st["account"]["review"] = "PENDING"
     st["account"]["submitted"] = st["account"].get("submitted", 0) + 1
     save()
@@ -177,20 +195,25 @@ finish(254, err="InternalFailure")
 
 const FAKE_DIG = String.raw`#!/usr/bin/env python3
 import json, os, sys
+CFG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake-env.json")))
+ops = sorted(k for k in os.environ if k.upper().startswith("OPS_"))
+leaked = any(secret and secret in value for secret in CFG.get("secrets", []) for value in os.environ.values())
+with open(CFG["FAKE_ENV_LOG"], "a") as fh:
+    fh.write(json.dumps({"tool": "dig", "ops_env": ops, "secret_in_env": leaked, "names": sorted(os.environ)}) + "\n")
 a = sys.argv[1:]
-if os.environ.get("FAKE_DIG_FAIL"):
+if CFG.get("FAKE_DIG_FAIL"):
     sys.exit(9)
 opts = [x for x in a if x.startswith("+")]
 rest = [x for x in a if not x.startswith(("+", "@"))]
 name, rtype = rest[0], rest[1]
-st = json.load(open(os.environ["FAKE_STATE"]))
+st = json.load(open(CFG["FAKE_STATE"]))
 ns = sorted(n for z in st["zones"] for n in z.get("ns", ["ns-101.awsdns-12.com", "ns-202.awsdns-25.net", "ns-303.awsdns-37.org", "ns-404.awsdns-48.co.uk"]))
-delegated = os.environ.get("FAKE_DELEGATED") == "1"
-published = os.environ.get("FAKE_DNS_RECORDS") == "1"
+delegated = CFG.get("FAKE_DELEGATED") == "1"
+published = CFG.get("FAKE_DNS_RECORDS") == "1"
 lines = []
 if rtype == "NS" and name == "divalhr.com":
     lines = [n + "." for n in ns] if delegated else ["ns49.domaincontrol.com.", "ns50.domaincontrol.com."]
-elif rtype == "A" and name == "divalhr.com" and os.environ.get("FAKE_PARKING"):
+elif rtype == "A" and name == "divalhr.com" and CFG.get("FAKE_PARKING"):
     lines = ["203.0.113.5"]
 elif rtype == "SOA" and name == "divalhr.com":
     lines = ["ns-101.awsdns-12.com. awsdns-hostmaster.amazon.com. 1 7200 900 1209600 86400"]
@@ -201,14 +224,23 @@ elif published and rtype == "TXT" and name == "mail.divalhr.com":
 elif published and rtype == "MX" and name == "mail.divalhr.com":
     lines = ["10 feedback-smtp.us-east-1.amazonses.com."]
 if "+comments" in opts:
-    flags = "qr rd" if os.environ.get("FAKE_NO_AA") else "qr aa rd"
+    flags = "qr rd" if CFG.get("FAKE_NO_AA") else "qr aa rd"
     print(";; flags: %s; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1" % flags)
     print("divalhr.com.\t900\tIN\tSOA\t" + lines[0])
     sys.exit(0)
 for line in lines:
     print(line)
 `;
-const FORBIDDEN_TOOL = `#!/bin/sh\necho "$0 $*" >> "$FAKE_FORBIDDEN_LOG"\nexit 99\n`;
+const GIT_SHIM = (realGit) => String.raw`#!/usr/bin/env python3
+import json, os, sys
+CFG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake-env.json")))
+ops = sorted(k for k in os.environ if k.upper().startswith("OPS_"))
+leaked = any(secret and secret in value for secret in CFG.get("secrets", []) for value in os.environ.values())
+with open(CFG["FAKE_ENV_LOG"], "a") as fh:
+    fh.write(json.dumps({"tool": "git", "ops_env": ops, "secret_in_env": leaked, "names": sorted(os.environ)}) + "\n")
+os.execv("${realGit}", ["git"] + sys.argv[1:])
+`;
+const FORBIDDEN_TOOL = (log) => `#!/bin/sh\necho "$0 $*" >> "${log}"\nexit 99\n`;
 
 const GIT = ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false'];
 const git = (cwd, ...args) => spawnSync('git', [...GIT, ...args], { cwd, encoding: 'utf8' });
@@ -237,13 +269,15 @@ function setup(options = {}) {
   const work = mkdtempSync(join(tmpdir(), 'dnsemail-work-'));
   const bin = join(work, 'bin');
   mkdirSync(bin);
+  const realGit = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim();
   for (const [name, text] of [
     ['aws', FAKE_AWS],
     ['dig', FAKE_DIG],
-    ['terraform', FORBIDDEN_TOOL],
-    ['curl', FORBIDDEN_TOOL],
-    ['wget', FORBIDDEN_TOOL],
-    ['gh', FORBIDDEN_TOOL],
+    ['git', GIT_SHIM(realGit)],
+    ['terraform', FORBIDDEN_TOOL(join(work, 'forbidden.log'))],
+    ['curl', FORBIDDEN_TOOL(join(work, 'forbidden.log'))],
+    ['wget', FORBIDDEN_TOOL(join(work, 'forbidden.log'))],
+    ['gh', FORBIDDEN_TOOL(join(work, 'forbidden.log'))],
   ]) {
     writeFileSync(join(bin, name), text);
     chmodSync(join(bin, name), 0o755);
@@ -261,6 +295,14 @@ function setup(options = {}) {
   writeFileSync(statePath, JSON.stringify(initial));
   const log = join(work, 'aws.log');
   const forbidden = join(work, 'forbidden.log');
+  const envLog = join(work, 'env.log');
+  const envRecords = () =>
+    existsSync(envLog)
+      ? readFileSync(envLog, 'utf8')
+          .split('\n')
+          .filter(Boolean)
+          .map((l) => JSON.parse(l))
+      : [];
   const stateRoot = join(work, 'state-root');
   let counter = 0;
   const calls = () =>
@@ -278,18 +320,32 @@ function setup(options = {}) {
     writeFileSync(statePath, JSON.stringify(doc));
   };
   const exec = (stage, o = {}) => {
+    const approval =
+      o.approval === null ? '' : (o.approval ?? `approval-${counter++}-${work.slice(-6)}`);
+    const flagsFromTest = Object.fromEntries(
+      Object.entries(o.env ?? {}).filter(([k]) => k.startsWith('FAKE_')),
+    );
+    const realEnv = Object.fromEntries(
+      Object.entries(o.env ?? {}).filter(([k]) => !k.startsWith('FAKE_')),
+    );
+    writeFileSync(
+      join(bin, 'fake-env.json'),
+      JSON.stringify({
+        FAKE_STATE: statePath,
+        FAKE_AWS_LOG: log,
+        FAKE_FORBIDDEN_LOG: forbidden,
+        FAKE_ENV_LOG: envLog,
+        FAKE_CONFIGURED_REGION: o.configured ?? 'us-east-1',
+        secrets: [approval, realEnv.OPS_SES_CONTACT ?? ''].filter(Boolean),
+        ...flagsFromTest,
+      }),
+    );
     const env = {
       PATH: `${bin}:${process.env.PATH}`,
       HOME: work,
-      FAKE_STATE: statePath,
-      FAKE_AWS_LOG: log,
-      FAKE_FORBIDDEN_LOG: forbidden,
-      FAKE_CONFIGURED_REGION: o.configured ?? 'us-east-1',
-      OPS_APPROVAL:
-        o.approval === null ? '' : (o.approval ?? `approval-${counter++}-${work.slice(-6)}`),
-      ...(o.env ?? {}),
+      ...(approval ? { OPS_APPROVAL: approval } : {}),
+      ...realEnv,
     };
-    if (env.OPS_APPROVAL === '') delete env.OPS_APPROVAL;
     const r = repo === defaultRepo() && o.repo ? o.repo : (o.repo ?? repo);
     const args = o.args ?? [
       stage,
@@ -316,7 +372,19 @@ function setup(options = {}) {
     const evidence = /^evidence: (.+)$/m.exec(result.stdout)?.[1];
     return { ...result, code: result.status, evidence, out: `${result.stdout}\n${result.stderr}` };
   };
-  return { repo, work, stateRoot, exec, calls, writes, fake, setFake, forbidden, statePath };
+  return {
+    repo,
+    work,
+    stateRoot,
+    exec,
+    calls,
+    writes,
+    fake,
+    setFake,
+    forbidden,
+    statePath,
+    envRecords,
+  };
 }
 const WRITE_OPS = new Set([
   'route53 create-hosted-zone',
@@ -347,6 +415,16 @@ function prepared(options) {
   const p = t.exec('prepare-dns-email');
   assert.equal(p.code, 0, p.out);
   return { t, p };
+}
+
+/** Every stage up to and including the SES submission, so that final verification may run. */
+function submitted(options) {
+  const { t } = prepared(options);
+  const d = t.exec('verify-delegation', { env: { FAKE_DELEGATED: '1' } });
+  assert.equal(d.code, 0, d.out);
+  const s = t.exec('submit-ses-production-access', { env: { ...ready, OPS_SES_CONTACT: CONTACT } });
+  assert.equal(s.code, 0, s.out);
+  return { t, s };
 }
 
 describe('the exact AWS boundary', () => {
@@ -392,6 +470,39 @@ describe('the exact AWS boundary', () => {
         true,
       ],
       ['sesv2', 'delete-email-identity', ['--email-identity', 'divalhr.com'], true],
+      [
+        'sesv2',
+        'create-email-identity',
+        [
+          '--email-identity',
+          'divalhr.com',
+          '--dkim-signing-attributes',
+          'NextSigningKeyLength=RSA_2048',
+        ],
+        true,
+      ],
+      [
+        'sesv2',
+        'create-email-identity',
+        [
+          '--email-identity',
+          'divalhr.com',
+          '--dkim-signing-attributes',
+          'NextSigningKeyLength=RSA_1024_BIT',
+        ],
+        true,
+      ],
+      [
+        'sesv2',
+        'create-email-identity',
+        [
+          '--email-identity',
+          'divalhr.com',
+          '--dkim-signing-attributes',
+          'nextsigningkeylength=rsa_2048_bit',
+        ],
+        true,
+      ],
       [
         'sesv2',
         'create-email-identity',
@@ -543,6 +654,30 @@ print(json.dumps(out))`;
     );
   });
 
+  it('R236-1: Easy DKIM uses exactly the real AWS SES v2 enum RSA_2048_BIT, and the shortened value is refused', () => {
+    const harness = `
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location('d', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+from pathlib import Path
+m.check_op('sesv2', 'create-email-identity', ['--email-identity', 'divalhr.com', '--dkim-signing-attributes', 'NextSigningKeyLength=RSA_2048_BIT'], True, Path('/tmp/state'))
+print('ALLOWED', m.DKIM_KEY_LENGTH)`;
+    const r = spawnSync(
+      'python3',
+      ['-I', '-c', harness, join(root, 'ops/production/dns-email.py')],
+      { encoding: 'utf8' },
+    );
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /ALLOWED NextSigningKeyLength=RSA_2048_BIT/);
+    assert.doesNotMatch(source, /NextSigningKeyLength=RSA_2048(?!_BIT)/);
+    const { t } = prepared();
+    const create = t.calls().find((c) => c.argv[1] === 'create-email-identity');
+    assert.deepEqual(
+      create.dkim,
+      ['NextSigningKeyLength=RSA_2048_BIT'],
+      'the exact real enum is sent',
+    );
+  });
+
   it('the record policy accepts only the approved validation, DKIM, MAIL FROM and DMARC names and types', () => {
     const harness = `
 import importlib.util, json, sys
@@ -602,6 +737,8 @@ print(json.dumps([[verdict(b) for b in good], [verdict(b) for b in bad]]))`;
     assert.doesNotMatch(source, /urllib|requests|http\.client|socket|shell\s*=\s*True|paramiko/);
     assert.doesNotMatch(source, /api\.godaddy|godaddy\.com\/v/i);
     assert.match(source, /Manual registrar nameserver handoff/);
+    assert.doesNotMatch(source, /env\s*=\s*dict\(os\.environ/);
+    assert.match(source, /env=dict\(child_env\(\), AWS_PAGER=""\)/);
     const commands = [...source.matchAll(/subprocess\.run\(\s*([^,]+),/g)].map((m) => m[1].trim());
     assert.deepEqual(commands, ['cmd', 'cmd']); // aws and dig only; git runs in the shared preflight helper
     assert.match(source, /cmd = \["aws", service, operation, "--region", self\.region/);
@@ -1121,7 +1258,7 @@ describe('delegation, readiness and SES production access', () => {
   });
 
   it('verify reaches ISSUED only when all statuses are good, times out otherwise, and never recreates', () => {
-    const { t } = prepared();
+    const { t } = submitted();
     const blocked = t.exec('verify');
     assert.equal(blocked.code, 3, blocked.out);
     assert.equal(status(blocked, 'acm'), 'TIMEOUT');
@@ -1155,6 +1292,250 @@ describe('delegation, readiness and SES production access', () => {
     const noDns = t.exec('verify', { env: { ...ready, FAKE_DNS_RECORDS: '' } });
     assert.equal(noDns.code, 3);
     assert.equal(status(noDns, 'dmarc_public'), 'FAIL');
+  });
+});
+
+describe('R236-2: operator-only values never reach a child process', () => {
+  it('aws, dig and git see no OPS_ variable and no copy of the approval or the contact, in any stage', () => {
+    const t = setup();
+    const operator = {
+      OPS_SES_CONTACT: CONTACT,
+      OPS_FUTURE_CONTACT_EXTRA: 'another-contact@private-company.org',
+      OPS_OTHER_APPROVAL: 'other-approval-reference',
+      SOME_UNLISTED_VARIABLE: 'unlisted-value-1234567',
+    };
+    const go = (stage, extra = {}) => t.exec(stage, { env: { ...operator, ...extra } });
+    assert.equal(go('inspect').code, 0);
+    assert.equal(go('prepare-dns-email').code, 0);
+    assert.equal(go('verify-delegation', { FAKE_DELEGATED: '1' }).code, 0);
+    assert.equal(go('submit-ses-production-access', ready).code, 0);
+    assert.equal(go('verify', ready).code, 0);
+    const records = t.envRecords();
+    assert.deepEqual([...new Set(records.map((r) => r.tool))].sort(), ['aws', 'dig', 'git']);
+    const allowed =
+      /^(PATH|HOME|USER|LOGNAME|TMPDIR|TZ|TERM|LANG|LC_[A-Z_]+|AWS_[A-Z0-9_]+|SSL_CERT_FILE|SSL_CERT_DIR|CURL_CA_BUNDLE|REQUESTS_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|PWD|SHLVL|_|OLDPWD|LC_ALL)$/;
+    for (const record of records) {
+      assert.deepEqual(record.ops_env, [], `${record.tool} inherited an OPS_ variable`);
+      assert.equal(record.secret_in_env, false, `${record.tool} inherited an operator-only value`);
+      assert.ok(
+        !record.names.includes('SOME_UNLISTED_VARIABLE'),
+        `${record.tool} inherited an unlisted variable`,
+      );
+      for (const name of record.names) assert.match(name, allowed, `${record.tool}: ${name}`);
+    }
+  });
+
+  it('the AWS credential and region variables are retained so the tool can still authenticate', () => {
+    const t = setup();
+    const r = t.exec('inspect', {
+      env: {
+        AWS_PROFILE: 'ops-profile',
+        AWS_ACCESS_KEY_ID: 'AKIDEXAMPLEEXAMPLE0',
+        AWS_DEFAULT_REGION: 'us-east-1',
+      },
+    });
+    assert.equal(r.code, 0, r.out);
+    const aws = t.envRecords().filter((x) => x.tool === 'aws');
+    assert.ok(aws.length > 0);
+    assert.ok(
+      aws.every((x) => x.names.includes('AWS_PROFILE') && x.names.includes('AWS_ACCESS_KEY_ID')),
+    );
+  });
+
+  it('the mode-0600 SES payload is removed even when the call fails', () => {
+    const { t } = prepared();
+    assert.equal(t.exec('verify-delegation', { env: { FAKE_DELEGATED: '1' } }).code, 0);
+    const r = t.exec('submit-ses-production-access', {
+      env: { ...ready, OPS_SES_CONTACT: CONTACT, FAKE_PUT_ACCOUNT: 'fail' },
+    });
+    assert.equal(r.code, 3, r.out);
+    const dir = join(
+      t.stateRoot,
+      readdirSync(t.stateRoot).find((n) => n.endsWith('-us-east-1')),
+    );
+    assert.ok(!existsSync(join(dir, 'account-details.json')));
+    assert.ok(!existsSync(join(dir, 'change-batch.json')));
+  });
+});
+
+describe('R236-3: an uncertain SES request is never reported as submitted', () => {
+  const contactEnv = { ...ready, OPS_SES_CONTACT: CONTACT };
+  const delegated = () => {
+    const { t } = prepared();
+    assert.equal(t.exec('verify-delegation', { env: { FAKE_DELEGATED: '1' } }).code, 0);
+    return t;
+  };
+  const puts = (t) => names(t.writes()).filter((n) => n === 'sesv2 put-account-details').length;
+  const intent = (t) => {
+    const dir = join(
+      t.stateRoot,
+      readdirSync(t.stateRoot).find((n) => n.endsWith('-us-east-1')),
+    );
+    return JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')).intents.ses_account;
+  };
+  const note = (r) => report(r).results.find((x) => x.id === 'production_access');
+
+  it('timeout before delivery: UNKNOWN and blocking, and a rerun never resends', () => {
+    const t = delegated();
+    const first = t.exec('submit-ses-production-access', {
+      env: { ...contactEnv, FAKE_PUT_ACCOUNT: 'fail' },
+    });
+    assert.equal(first.code, 3, first.out);
+    assert.equal(status(first, 'production_access'), 'UNKNOWN');
+    assert.equal(intent(t).status, 'intent', 'no confirmation was recorded');
+    const again = t.exec('submit-ses-production-access', { env: contactEnv });
+    assert.equal(again.code, 3, again.out);
+    assert.equal(status(again, 'production_access'), 'UNKNOWN');
+    assert.match(
+      note(again).note,
+      /delivery uncertain; do not resubmit without a new architecture decision/,
+    );
+    assert.equal(note(again).blocking, true);
+    assert.equal(puts(t), 1, 'no second request');
+    assert.equal(report(again).stages['submit-ses-production-access'], 'BLOCKED');
+  });
+
+  it('accepted but the response was lost: UNKNOWN first, then AWS PENDING on the rerun, one request in total', () => {
+    const t = delegated();
+    const first = t.exec('submit-ses-production-access', {
+      env: { ...contactEnv, FAKE_PUT_ACCOUNT: 'lost' },
+    });
+    assert.equal(first.code, 3, first.out);
+    assert.equal(status(first, 'production_access'), 'UNKNOWN');
+    const again = t.exec('submit-ses-production-access', { env: contactEnv });
+    assert.equal(again.code, 0, again.out);
+    assert.equal(status(again, 'production_access'), 'PENDING');
+    assert.equal(puts(t), 1);
+    assert.equal(t.fake().account.submitted, 1);
+  });
+
+  it('confirmed success is persisted before the evidence; nothing visible in AWS yet is still SUBMITTED', () => {
+    const t = delegated();
+    const first = t.exec('submit-ses-production-access', { env: contactEnv });
+    assert.equal(first.code, 0, first.out);
+    assert.equal(status(first, 'production_access'), 'SUBMITTED');
+    assert.equal(intent(t).status, 'confirmed');
+    t.setFake((st) => (st.account = {}));
+    const again = t.exec('submit-ses-production-access', { env: contactEnv });
+    assert.equal(again.code, 0, again.out);
+    assert.equal(status(again, 'production_access'), 'SUBMITTED');
+    assert.equal(puts(t), 1, 'never resent');
+  });
+
+  it('AWS PENDING or APPROVED is reported and never resubmitted, whatever the local record says', () => {
+    const t = delegated();
+    const failed = t.exec('submit-ses-production-access', {
+      env: { ...contactEnv, FAKE_PUT_ACCOUNT: 'fail' },
+    });
+    assert.equal(failed.code, 3);
+    for (const [account, expected] of [
+      [{ review: 'PENDING' }, 'PENDING'],
+      [{ enabled: true }, 'APPROVED'],
+    ]) {
+      t.setFake((st) => (st.account = account));
+      const r = t.exec('submit-ses-production-access', { env: contactEnv });
+      assert.equal(status(r, 'production_access'), expected);
+      assert.equal(r.code, 0);
+    }
+    assert.equal(puts(t), 1);
+  });
+
+  it('without any local record and nothing in AWS the request is submitted exactly once', () => {
+    const t = delegated();
+    assert.equal(t.exec('submit-ses-production-access', { env: contactEnv }).code, 0);
+    assert.equal(puts(t), 1);
+  });
+});
+
+describe('R236-4: final verification depends on delegation and on the SES submission', () => {
+  const stateDir = (t) =>
+    join(
+      t.stateRoot,
+      readdirSync(t.stateRoot).find((n) => n.endsWith('-us-east-1')),
+    );
+
+  it('verify refuses before verify-delegation and before the SES submission stage, without any AWS call', () => {
+    const { t } = prepared();
+    const early = t.exec('verify', { env: ready });
+    assert.equal(early.code, 2, early.out);
+    assert.match(early.stderr, /stage verify-delegation must be DONE/);
+    assert.equal(t.exec('verify-delegation', { env: { FAKE_DELEGATED: '1' } }).code, 0);
+    const before = t.calls().length;
+    const noSubmit = t.exec('verify', { env: ready });
+    assert.equal(noSubmit.code, 2, noSubmit.out);
+    assert.match(noSubmit.stderr, /stage submit-ses-production-access must be DONE/);
+    assert.equal(t.calls().length, before, 'a refused verify makes no AWS call');
+  });
+
+  it('a blocked submission stage (not ready) also keeps verify closed', () => {
+    const { t } = prepared();
+    assert.equal(t.exec('verify-delegation', { env: { FAKE_DELEGATED: '1' } }).code, 0);
+    const notReady = t.exec('submit-ses-production-access', { env: { OPS_SES_CONTACT: CONTACT } });
+    assert.equal(notReady.code, 3);
+    assert.equal(t.exec('verify', { env: ready }).code, 2);
+  });
+
+  it('an ABSENT production-access result blocks final verification; PENDING does not', () => {
+    const { t } = submitted();
+    const pending = t.exec('verify', { env: ready });
+    assert.equal(pending.code, 0, pending.out);
+    assert.equal(status(pending, 'production_access'), 'PENDING');
+    tamper(join(stateDir(t), 'state.json'), (text) => {
+      const doc = JSON.parse(text);
+      delete doc.intents.ses_account;
+      return JSON.stringify(doc);
+    });
+    t.setFake((st) => (st.account = {}));
+    const absent = t.exec('verify', { env: ready });
+    assert.equal(absent.code, 3, absent.out);
+    assert.equal(status(absent, 'production_access'), 'ABSENT');
+    assert.equal(report(absent).results.find((x) => x.id === 'production_access').blocking, true);
+    assert.equal(report(absent).stage_result, 'BLOCKED');
+  });
+
+  it('in final verification a confirmed request AWS does not show yet is SUBMITTED, an unconfirmed one UNKNOWN', () => {
+    const { t } = submitted();
+    t.setFake((st) => (st.account = {}));
+    assert.equal(status(t.exec('verify', { env: ready }), 'production_access'), 'SUBMITTED');
+    tamper(join(stateDir(t), 'state.json'), (text) => {
+      const doc = JSON.parse(text);
+      doc.intents.ses_account.status = 'intent';
+      return JSON.stringify(doc);
+    });
+    const unknown = t.exec('verify', { env: ready });
+    assert.equal(status(unknown, 'production_access'), 'UNKNOWN');
+    assert.equal(unknown.code, 3);
+  });
+
+  it('check-evidence rejects a final report whose prerequisites were not DONE', () => {
+    const { t } = submitted();
+    const v = t.exec('verify', { env: ready });
+    assert.equal(v.code, 0, v.out);
+    const copy = mkdtempSync(join(tmpdir(), 'dnsemail-evidence-'));
+    for (const f of readdirSync(v.evidence)) cpSync(join(v.evidence, f), join(copy, f));
+    for (const f of readdirSync(copy)) chmodSync(join(copy, f), 0o600);
+    tamper(join(copy, 'report.json'), (text) =>
+      text.replace(
+        '"submit-ses-production-access": "DONE"',
+        '"submit-ses-production-access": "NOT_RUN"',
+      ),
+    );
+    const sums = ['report.json', 'report.md']
+      .map(
+        (f) =>
+          `${spawnSync('sha256sum', [join(copy, f)], { encoding: 'utf8' }).stdout.split(' ')[0]}  ${f}`,
+      )
+      .join('\n');
+    writeFileSync(join(copy, 'SHA256SUMS'), `${sums}\n`);
+    const c = spawnSync(
+      'python3',
+      ['-I', join(root, 'ops/production/dns-email.py'), 'check-evidence', copy],
+      {
+        encoding: 'utf8',
+      },
+    );
+    assert.equal(c.status, 1);
+    assert.match(c.stdout, /stage verify is DONE without its prerequisites/);
   });
 });
 
@@ -1336,6 +1717,9 @@ describe('documentation, CI and ignore rules', () => {
       /NO SMTP CREDENTIAL WAS CREATED/,
       /0\.50/,
       /REJECT_MESSAGE/,
+      /RSA_2048_BIT/,
+      /sanitized\s+environment/i,
+      /uncertain/,
       /v=DMARC1; p=none; pct=100; adkim=r; aspf=r/,
       /create-hosted-zone/,
       /put-account-details/,
