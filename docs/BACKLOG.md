@@ -664,13 +664,22 @@ Extends UI-003: the public landing page and the role homes say truthfully what D
 
 ### OPS-PROD-001 Read-only us-east-1 production preflight
 
-**Issue #233. In review (one PR, `Closes #233`); not merged. Nothing is provisioned or deployed.** Follows the merged LAUNCH-002 environment (ADR 0048). No migration, no API change, no product behaviour.
+**Issue #233. Merged (PR #234, merge commit `06374812b3ae19f9f31582161f168ff6c062b915`, tree equal to the approved head `0a04e2d71821af9804aeb34ccf38714ba4ccfd4e`); the authorized read-only run on that commit found 11 blockers (hosted zone, certificate, SES sandbox, identity, DKIM, SPF, DMARC, AMI, ECR quota unreadable, SES sending quota, Terraform inputs). Nothing is provisioned or deployed.** Follows the merged LAUNCH-002 environment (ADR 0048). No migration, no API change, no product behaviour.
 
 - **Outcome.** An operator-run, read-only preflight (`ops/production/preflight.sh`, `preflight.py`) for the controlled pilot in `us-east-1`: identity and region, the public hosted zone, an ISSUED ACM certificate covering the three exact names, SES readiness (endpoint service, identity, production access, DKIM, SPF, DMARC), interface and gateway endpoint services, instance-type availability in two zones, required service APIs, name collisions with `divalhr-prod`, a candidate AMI, quotas, and the Terraform inputs. It writes redacted, checksummed evidence ending `NO AWS/DNS/ACM/SES RESOURCE WAS CHANGED`.
 - **Boundary.** Only allow-listed describe, list and get calls; no certificate request, DNS change, SES identity, credential, provisioning, image publication, deployment or launch-lock change; no Terraform state (the plan is a separate, explicitly gated script). No account id, ARN, zone id, AMI id, address or validation value is printed or committed.
 - **Corrections.** The runbook now places the issued certificate before provisioning, and the cost note counts ten interface endpoints (nine platform plus SES SMTP). `docs/OPS-PRODUCTION-PREFLIGHT.md` holds the run guide, the baked-image checklist and the itemised monthly planning estimate (not an invoice).
 - **Evidence in CI.** `scripts/ops/preflight.test.mjs`, run by the `production infrastructure` job and by `pnpm ops:test`.
-- **Not included:** running the preflight against AWS, the certificate request, DNS, SES, provisioning, image publication, deployment, and DEVX-006 #232.
+- **Not included:** the certificate request, DNS, SES, provisioning, image publication, deployment, and DEVX-006 #232.
+
+### OPS-PROD-002 Establish production DNS, ACM and SES identity
+
+**Issue #235. In review (one PR, `Closes #235`); not merged. Nothing has been run against AWS.** Follows OPS-PROD-001. No migration, no API change, no product behaviour.
+
+- **Outcome.** An operator-run tool (`ops/production/dns-email.sh`, `dns-email.py`) with resumable stages (`inspect`, `prepare-dns-email`, `verify-delegation`, `submit-ses-production-access`, `verify`) that creates the Route 53 hosted zone, requests the exact three-name ACM certificate, creates the SES identity with Easy DKIM, configures the fail-closed custom MAIL FROM (`mail.divalhr.com`, `REJECT_MESSAGE`), the approved SPF, MX and DMARC records, and submits the SES production-access request once, with a manual GoDaddy nameserver handoff between preparation and verification. Guide: `docs/OPS-PRODUCTION-DNS-EMAIL.md`.
+- **Boundary.** Exactly six write operations (Route 53 `create-hosted-zone`, `change-resource-record-sets`; ACM `request-certificate`; SES v2 `create-email-identity`, `put-email-identity-mail-from-attributes`, `put-account-details`) and eight reads; each stage is bound to the explicit region, the approved merged commit on `origin/main`, a clean checkout and a one-run approval consumed before the first write. No credential, e-mail, Terraform, provisioning, registrar automation, wildcard certificate, deletion or change to hr-dev. The monitored contact is an operator-local secret and never enters Git, evidence or a command line.
+- **Evidence in CI.** `scripts/ops/dns-email.test.mjs` (fake stateful AWS and DNS), run by the `production infrastructure` job and by `pnpm ops:test`.
+- **Not included:** running the tool against AWS (a separate gated step after merge), SMTP credentials, sending e-mail, Terraform, provisioning, image publication, deployment and the launch lock.
 
 ## Epic 14 Operations
 

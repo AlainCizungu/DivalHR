@@ -3,7 +3,7 @@ name: production infrastructure
 # pull request that touches them, with no cloud credentials and no state: Terraform formatting and
 # validation (pinned version, backend disabled), shellcheck of every production script, and the
 # production policy suite (egress, SES SMTP routability, deploy gate, journeys) and the tooling tests of
-# the read-only production preflight (OPS-PROD-001).
+# the read-only production preflight (OPS-PROD-001) and of the DNS, ACM and SES identity tool (OPS-PROD-002).
 on:
   pull_request:
     paths:
@@ -13,6 +13,8 @@ on:
       - 'scripts/ops/production-policy.test.mjs'
       - 'scripts/ops/evidence.test.mjs'
       - 'scripts/ops/preflight.test.mjs'
+      - 'scripts/ops/dns-email.test.mjs'
+      - 'docs/OPS-PRODUCTION-DNS-EMAIL.md'
       - 'apps/web/e2e/production/**'
       - 'apps/web/playwright.production.config.ts'
       - '.github/workflows/production-infra.yml'
@@ -62,4 +64,4 @@ jobs:
           shellcheck --version
           shellcheck -x -P SCRIPTDIR -S warning ops/production/*.sh
       - name: production policy suite and verification-record gate
-        run: node --test scripts/ops/production-policy.test.mjs scripts/ops/evidence.test.mjs scripts/ops/preflight.test.mjs
+        run: node --test scripts/ops/production-policy.test.mjs scripts/ops/evidence.test.mjs scripts/ops/preflight.test.mjs scripts/ops/dns-email.test.mjs
