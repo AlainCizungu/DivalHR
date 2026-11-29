@@ -9,7 +9,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
+  cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -63,7 +65,8 @@ const DIG = `#!/bin/sh
 for last; do :; done
 case "$last" in
   _dmarc.*) [ -z "$FAKE_DIG_NO_DMARC" ] && echo '"v=DMARC1; p=none; rua=mailto:dmarc@mail.example.com"' ;;
-  *) [ -z "$FAKE_DIG_NO_SPF" ] && echo '"v=spf1 include:amazonses.com ~all"' ;;
+  bounce.*) [ -z "$FAKE_DIG_NO_SPF" ] && [ -z "$FAKE_DIG_NO_MAILFROM_SPF" ] && echo '"v=spf1 include:amazonses.com ~all"' ;;
+  *) [ -z "$FAKE_DIG_NO_SPF" ] && echo '"v=spf1 -all"' ;;
 esac
 exit 0
 `;
@@ -123,6 +126,10 @@ function happy() {
     'sesv2 get-email-identity': {
       VerifiedForSendingStatus: true,
       DkimAttributes: { Status: 'SUCCESS', Tokens: ['tokenvalueone', 'tokenvaluetwo'] },
+      MailFromAttributes: {
+        MailFromDomain: 'bounce.mail.example.com',
+        MailFromDomainStatus: 'SUCCESS',
+      },
     },
     'ec2 describe-images': {
       Images: [
@@ -191,6 +198,35 @@ function quotas(rows) {
   return { Quotas: rows.map(([QuotaName, Value]) => ({ QuotaName, Value })) };
 }
 
+const GIT = ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false'];
+function git(cwd, ...args) {
+  return spawnSync('git', [...GIT, ...args], { cwd, encoding: 'utf8' });
+}
+/**
+ * A throw-away git checkout holding the files the tools read, committed and marked as on origin/main:
+ * the real working tree (dirty, with stray files) is never what a test inspects.
+ */
+function makeRepo(extraFiles = []) {
+  const dir = mkdtempSync(join(tmpdir(), 'preflight-repo-'));
+  const tfSrc = join(root, 'infrastructure/production/terraform');
+  mkdirSync(join(dir, 'infrastructure/production/terraform'), { recursive: true });
+  mkdirSync(join(dir, 'ops/production'), { recursive: true });
+  for (const name of readdirSync(tfSrc).filter((n) => /\.tf$|\.example$|\.hcl$/.test(n))) {
+    cpSync(join(tfSrc, name), join(dir, 'infrastructure/production/terraform', name));
+  }
+  for (const rel of ['ops/production/preflight.py', ...extraFiles]) {
+    cpSync(join(root, rel), join(dir, rel));
+  }
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'approved');
+  git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const commit = git(dir, 'rev-parse', 'HEAD').stdout.trim();
+  return { dir, commit };
+}
+let sharedRepo;
+const defaultRepo = () => (sharedRepo ??= makeRepo());
+
 function run(overrides = {}, options = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'preflight-'));
   const bin = join(dir, 'bin');
@@ -213,6 +249,8 @@ function run(overrides = {}, options = {}) {
     ACCOUNT_LEAK: ACCOUNT,
     ...(options.env ?? {}),
   };
+  const repo = options.repo ?? defaultRepo();
+  const runScript = join(repo.dir, 'ops/production/preflight.py');
   const args = (
     options.args ?? [
       'run',
@@ -226,7 +264,14 @@ function run(overrides = {}, options = {}) {
       out,
     ]
   ).map((a) => (a === '@OUT@' ? out : a));
-  const result = spawnSync('python3', ['-I', script, ...args], { env, encoding: 'utf8' });
+  if (args[0] === 'run' && !args.includes('--commit') && !options.noCommit) {
+    args.splice(1, 0, '--commit', repo.commit);
+  }
+  const result = spawnSync('python3', ['-I', runScript, ...args], {
+    env,
+    encoding: 'utf8',
+    cwd: repo.dir,
+  });
   const calls = existsSync(log)
     ? readFileSync(log, 'utf8')
         .split('\n')
@@ -512,7 +557,7 @@ for text in samples:
         print("NOT CAUGHT:", text); sys.exit(1)
 if red.violations("PASS 2 usable zones, suffixes a,b,c; limit 5"):
     print("false positive"); sys.exit(1)
-doc = {"schema": 1, "commit": "0"*40, "dirty": False, "region": "us-east-1", "timestamp": "t", "verdict": "v",
+doc = {"schema": 1, "commit": "0"*40, "tree": "1"*40, "tool_sha256": "2"*64, "checkout": "clean", "region": "us-east-1", "timestamp": "t", "verdict": "v",
        "results": [{"id": "x", "section": 1, "title": "t", "status": "PASS", "blocking": False, "note": "ami-0123456789abcdef0"}],
        "operations": {}, "statement": mod.NO_CHANGE}
 target = pathlib.Path(tempfile.mkdtemp()) / "out"
@@ -668,14 +713,54 @@ describe('missing or incomplete prerequisites fail closed', () => {
     assert.equal(off.status('ses_sending'), 'DISABLED');
   });
 
-  it('SPF and DMARC are read from public DNS without printing values; a failed lookup is UNKNOWN', () => {
+  it('DMARC and aligned SPF are read from public DNS without printing values; a failed lookup is UNKNOWN', () => {
     const noSpf = run({}, { env: { FAKE_DIG_NO_SPF: '1', FAKE_DIG_NO_DMARC: '1' } });
     blocked(noSpf);
-    assert.equal(noSpf.status('spf'), 'ABSENT');
+    assert.equal(noSpf.status('spf_aligned'), 'ABSENT');
     assert.equal(noSpf.status('dmarc'), 'ABSENT');
     const failed = run({}, { env: { FAKE_DIG_FAIL: '1' } });
     blocked(failed);
-    assert.equal(failed.status('spf'), 'UNKNOWN');
+    assert.equal(failed.status('spf_aligned'), 'UNKNOWN');
+    assert.equal(failed.status('dmarc'), 'UNKNOWN');
+  });
+
+  it('SPF readiness needs a verified custom MAIL FROM subdomain with its own SPF record, not an apex record', () => {
+    const identity = happy()['sesv2 get-email-identity'];
+    const withMailFrom = (attrs) => ({
+      'sesv2 get-email-identity': { ...identity, MailFromAttributes: attrs },
+    });
+    const ready = run();
+    assert.equal(ready.status('spf_aligned'), 'PASS');
+    // An SPF record on the sender domain alone does not make SES mail SPF-aligned: it is information.
+    const apexOnly = run({ 'sesv2 get-email-identity': { ...identity, MailFromAttributes: {} } });
+    blocked(apexOnly);
+    assert.equal(apexOnly.status('spf_domain_record'), 'PASS');
+    assert.equal(apexOnly.status('spf_aligned'), 'ABSENT');
+    assert.match(apexOnly.report.results.find((x) => x.id === 'spf_aligned').note, /cannot align/);
+    assert.equal(apexOnly.report.results.find((x) => x.id === 'spf_domain_record').blocking, false);
+    assert.equal(ready.report.results.find((x) => x.id === 'spf_domain_record').blocking, false);
+    const foreign = run(
+      withMailFrom({ MailFromDomain: 'bounce.other.org', MailFromDomainStatus: 'SUCCESS' }),
+    );
+    assert.equal(foreign.status('spf_aligned'), 'FAIL');
+    const pending = run(
+      withMailFrom({ MailFromDomain: 'bounce.mail.example.com', MailFromDomainStatus: 'PENDING' }),
+    );
+    assert.equal(pending.status('spf_aligned'), 'PENDING');
+    const failedDomain = run(
+      withMailFrom({ MailFromDomain: 'bounce.mail.example.com', MailFromDomainStatus: 'FAILED' }),
+    );
+    assert.equal(failedDomain.status('spf_aligned'), 'FAIL');
+    const noRecord = run({}, { env: { FAKE_DIG_NO_MAILFROM_SPF: '1' } });
+    blocked(noRecord);
+    assert.equal(noRecord.status('spf_aligned'), 'ABSENT');
+    assert.equal(
+      noRecord.status('spf_domain_record'),
+      'PASS',
+      'the apex record is still reported, as information',
+    );
+    const mixed = run({ 'sesv2 get-email-identity': { __notfound: true } });
+    assert.equal(mixed.status('spf_aligned'), 'ABSENT');
   });
 
   it('a missing SES SMTP endpoint service or platform endpoint service blocks', () => {
@@ -902,6 +987,327 @@ describe('plan readiness is separate and gated', () => {
   });
 });
 
+describe('evidence is bound to a clean checkout at the approved commit', () => {
+  it('refuses without --commit, with an abbreviated or a wrong commit, and calls nothing', () => {
+    const none = run({}, { noCommit: true });
+    assert.equal(spawnStatus(none), 2);
+    assert.match(none.stderr, /--commit is required/);
+    const short = run(
+      {},
+      {
+        noCommit: true,
+        args: ['run', '--region', 'us-east-1', '--commit', defaultRepo().commit.slice(0, 12)],
+      },
+    );
+    assert.equal(spawnStatus(short), 2);
+    assert.match(short.stderr, /40-character/);
+    const wrong = run(
+      {},
+      { noCommit: true, args: ['run', '--region', 'us-east-1', '--commit', 'a'.repeat(40)] },
+    );
+    assert.equal(spawnStatus(wrong), 2);
+    assert.match(wrong.stderr, /not at the approved commit/);
+    for (const r of [none, short, wrong])
+      assert.equal(r.calls.length, 0, 'refused before any AWS call');
+  });
+
+  it('refuses a checkout with an uncommitted change to a tracked file', () => {
+    const repo = makeRepo();
+    writeFileSync(
+      join(repo.dir, 'infrastructure/production/terraform/variables.tf'),
+      `${readFileSync(join(repo.dir, 'infrastructure/production/terraform/variables.tf'), 'utf8')}\n# local edit\n`,
+    );
+    const r = run({}, { repo });
+    assert.equal(spawnStatus(r), 2);
+    assert.match(r.stderr, /uncommitted changes/);
+    assert.equal(r.calls.length, 0);
+  });
+
+  it('refuses a checkout with an untracked file under the production paths', () => {
+    const repo = makeRepo();
+    writeFileSync(join(repo.dir, 'ops/production/stray.sh'), '#!/bin/sh\n');
+    const r = run({}, { repo });
+    assert.equal(spawnStatus(r), 2);
+    assert.match(r.stderr, /untracked or modified files/);
+    assert.equal(r.calls.length, 0);
+  });
+
+  it('refuses an approved commit that is not on origin/main', () => {
+    const repo = makeRepo();
+    writeFileSync(
+      join(repo.dir, 'infrastructure/production/terraform/variables.tf'),
+      `${readFileSync(join(repo.dir, 'infrastructure/production/terraform/variables.tf'), 'utf8')}\n# unmerged\n`,
+    );
+    git(repo.dir, 'commit', '-q', '-am', 'unmerged work');
+    const unmerged = git(repo.dir, 'rev-parse', 'HEAD').stdout.trim();
+    const r = run({}, { repo: { ...repo, commit: unmerged } });
+    assert.equal(spawnStatus(r), 2);
+    assert.match(r.stderr, /not on origin\/main/);
+    assert.equal(r.calls.length, 0);
+  });
+
+  it('the evidence records the commit, tree and the tool checksum, and verify can pin the commit', () => {
+    const repo = makeRepo();
+    const r = run({}, { repo });
+    assert.equal(spawnStatus(r), 0, r.stderr + r.stdout);
+    assert.equal(r.report.commit, repo.commit);
+    assert.equal(r.report.tree, git(repo.dir, 'rev-parse', 'HEAD^{tree}').stdout.trim());
+    assert.equal(r.report.checkout, 'clean');
+    assert.match(r.report.tool_sha256, /^[0-9a-f]{64}$/);
+    assert.match(read_(join(r.out, 'report.md')), new RegExp(repo.commit));
+    const verify = (...extra) =>
+      spawnSync('python3', ['-I', script, 'verify', r.out, ...extra], { encoding: 'utf8' });
+    assert.equal(verify().status, 0);
+    assert.equal(verify('--expect-commit', repo.commit).status, 0);
+    const other = verify('--expect-commit', 'b'.repeat(40));
+    assert.equal(other.status, 1);
+    assert.match(other.stdout, /different commit/);
+  });
+});
+
+describe('operator inputs from the environment are validated like the flags', () => {
+  const envRun = (env) =>
+    run({}, { env, args: ['run', '--region', 'us-east-1', '--out', '@OUT@'] });
+
+  it('refuses a sender domain from the environment that is an address, mixed case, a test host or multi-line', () => {
+    for (const bad of [
+      'ops@mail.example.com',
+      'Mail.Example.com',
+      'hr-dev.dival.ai',
+      'a.example.com\nb.example.com',
+      'mail.example.com ',
+      'localhost',
+      '203.0.113.7',
+      'x.com;touch-x',
+    ]) {
+      const r = envRun({ PREFLIGHT_SENDER_DOMAIN: bad, PREFLIGHT_AMI_ID: AMI });
+      assert.equal(spawnStatus(r), 2, JSON.stringify(bad));
+      assert.match(r.stderr, /sender domain/);
+      assert.equal(r.calls.length, 0, 'refused before any AWS call');
+    }
+  });
+
+  it('refuses a malformed AMI id from the environment', () => {
+    for (const bad of ['not-an-ami', 'ami-XYZ', `${AMI}\n${AMI}`]) {
+      const r = envRun({ PREFLIGHT_AMI_ID: bad, PREFLIGHT_SENDER_DOMAIN: 'mail.example.com' });
+      assert.equal(spawnStatus(r), 2, JSON.stringify(bad));
+      assert.match(r.stderr, /AMI id/);
+    }
+  });
+
+  it('accepts valid environment values and a flag still wins over the environment', () => {
+    const ok = envRun({ PREFLIGHT_SENDER_DOMAIN: 'mail.example.com', PREFLIGHT_AMI_ID: AMI });
+    assert.equal(spawnStatus(ok), 0, ok.stderr + ok.stdout);
+    assert.equal(ok.status('ses_identity'), 'VERIFIED');
+    assert.equal(ok.status('ami_available'), 'PASS');
+    const flagWins = run(
+      {},
+      {
+        env: { PREFLIGHT_SENDER_DOMAIN: 'ops@bad.example.com' },
+        args: [
+          'run',
+          '--region',
+          'us-east-1',
+          '--ami-id',
+          AMI,
+          '--sender-domain',
+          'mail.example.com',
+          '--out',
+          '@OUT@',
+        ],
+      },
+    );
+    assert.equal(spawnStatus(flagWins), 0, flagWins.stderr);
+  });
+});
+
+describe('a Terraform plan is bound to a commit, a one-run approval and the tfvars checksum', () => {
+  const TF_STUB = `#!/bin/sh
+echo "$@" >> "$FAKE_TF_LOG"
+case "$1" in
+  init|validate) exit 0 ;;
+  plan) echo "\${FAKE_PLAN_SUMMARY:-Plan: 55 to add, 0 to change, 0 to destroy.}"; exit 0 ;;
+  *) exit 99 ;;
+esac
+`;
+  const setup = () => {
+    const repo = makeRepo(['ops/production/plan-readiness.sh']);
+    chmodSync(join(repo.dir, 'ops/production/plan-readiness.sh'), 0o755);
+    const work = mkdtempSync(join(tmpdir(), 'plan-work-'));
+    mkdirSync(join(work, 'bin'));
+    writeFileSync(join(work, 'bin/terraform'), TF_STUB);
+    chmodSync(join(work, 'bin/terraform'), 0o755);
+    const vars = join(work, 'terraform.tfvars');
+    writeFileSync(
+      vars,
+      [
+        'region = "us-east-1"',
+        'availability_zones = ["us-east-1a", "us-east-1b"]',
+        `ami_id = "${AMI}"`,
+        `certificate_arn = "${CERT_ARN}"`,
+        'manage_dns = false',
+        'alarm_email = "alarms-placeholder"',
+        'email_submission_port = 587',
+        '',
+      ].join('\n'),
+    );
+    const sha = spawnSync(
+      'python3',
+      [
+        '-c',
+        "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())",
+        vars,
+      ],
+      { encoding: 'utf8' },
+    ).stdout.trim();
+    const log = join(work, 'terraform.log');
+    const exec = (env = {}) => {
+      const result = spawnSync('bash', [join(repo.dir, 'ops/production/plan-readiness.sh'), vars], {
+        env: {
+          PATH: `${join(work, 'bin')}:${process.env.PATH}`,
+          HOME: work,
+          FAKE_TF_LOG: log,
+          PREFLIGHT_REGION: 'us-east-1',
+          ...env,
+        },
+        encoding: 'utf8',
+      });
+      const calls = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : [];
+      return { ...result, code: result.status, calls };
+    };
+    const bound = (extra = {}) => ({
+      PREFLIGHT_ALLOW_PLAN: 'yes',
+      PREFLIGHT_APPROVED_COMMIT: repo.commit,
+      PREFLIGHT_PLAN_APPROVAL: 'PR-234#approval-one',
+      PREFLIGHT_TFVARS_SHA256: sha,
+      ...extra,
+    });
+    return { repo, work, vars, sha, exec, bound, log };
+  };
+
+  it('offline mode needs no approval, plans nothing and consumes nothing', () => {
+    const t = setup();
+    const r = t.exec();
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /plan: NOT RUN/);
+    assert.deepEqual(
+      r.calls.map((c) => c.split(' ')[0]),
+      ['init', 'validate'],
+    );
+    assert.ok(!existsSync(join(t.repo.dir, 'preflight-evidence')));
+  });
+
+  it('refuses a plan without the approved commit, the approval reference or the checksum', () => {
+    const t = setup();
+    for (const [drop, pattern] of [
+      ['PREFLIGHT_APPROVED_COMMIT', /full 40-character approved commit/],
+      ['PREFLIGHT_PLAN_APPROVAL', /approval reference/],
+      ['PREFLIGHT_TFVARS_SHA256', /sha256 of the tfvars/],
+    ]) {
+      const env = t.bound();
+      delete env[drop];
+      const r = t.exec(env);
+      assert.equal(r.code, 2, drop);
+      assert.match(r.stderr, pattern);
+      assert.ok(!r.calls.some((c) => c.startsWith('plan')), 'no plan');
+    }
+  });
+
+  it('refuses a wrong commit, a dirty checkout, an unmerged commit and a changed tfvars file', () => {
+    const t = setup();
+    const wrong = t.exec(t.bound({ PREFLIGHT_APPROVED_COMMIT: 'c'.repeat(40) }));
+    assert.equal(wrong.code, 2);
+    assert.match(wrong.stderr, /not at the approved commit/);
+    const badSha = t.exec(t.bound({ PREFLIGHT_TFVARS_SHA256: 'd'.repeat(64) }));
+    assert.equal(badSha.code, 2);
+    assert.match(badSha.stderr, /does not match the approved checksum/);
+    writeFileSync(join(t.repo.dir, 'ops/production/stray.sh'), 'x');
+    const dirty = t.exec(t.bound());
+    assert.equal(dirty.code, 2);
+    assert.match(dirty.stderr, /untracked or modified/);
+    const u = setup();
+    writeFileSync(
+      join(u.repo.dir, 'ops/production/preflight.py'),
+      `${readFileSync(join(u.repo.dir, 'ops/production/preflight.py'), 'utf8')}\n# unmerged\n`,
+    );
+    git(u.repo.dir, 'commit', '-q', '-am', 'unmerged');
+    const head = git(u.repo.dir, 'rev-parse', 'HEAD').stdout.trim();
+    const unmerged = u.exec(u.bound({ PREFLIGHT_APPROVED_COMMIT: head }));
+    assert.equal(unmerged.code, 2);
+    assert.match(unmerged.stderr, /not on origin\/main/);
+    for (const r of [wrong, badSha, dirty, unmerged])
+      assert.ok(!r.calls.some((c) => c.startsWith('plan')));
+    const edited = setup();
+    writeFileSync(edited.vars, `${readFileSync(edited.vars, 'utf8')}# edited\n`);
+    const changed = edited.exec(edited.bound());
+    assert.equal(changed.code, 2);
+    assert.match(changed.stderr, /does not match the approved checksum/);
+  });
+
+  it('plans exactly once per approval: refresh-disabled, lock-free, no state, nothing applied', () => {
+    const t = setup();
+    const first = t.exec(t.bound());
+    assert.equal(first.code, 0, first.stdout + first.stderr);
+    assert.match(first.stdout, /plan bound to commit/);
+    assert.match(first.stdout, /Plan: 55 to add, 0 to change, 0 to destroy\./);
+    assert.match(first.stdout, /NO AWS\/DNS\/ACM\/SES RESOURCE WAS CHANGED/);
+    assert.deepEqual(
+      first.calls.map((c) => c.split(' ')[0]),
+      ['init', 'validate', 'plan'],
+    );
+    const plan = first.calls.find((c) => c.startsWith('plan'));
+    assert.match(plan, /-refresh=false/);
+    assert.match(plan, /-lock=false/);
+    assert.doesNotMatch(plan, /-out/);
+    const ledger = join(t.repo.dir, 'preflight-evidence/plan-approvals');
+    assert.equal(readdirSync(ledger).length, 1, 'the approval was consumed');
+    assert.match(
+      read_(join(ledger, readdirSync(ledger)[0], 'binding.txt')),
+      new RegExp(`${t.repo.commit}[\\s\\S]*${t.sha}`),
+    );
+    const second = t.exec(t.bound());
+    assert.equal(second.code, 2);
+    assert.match(second.stderr, /already used for a plan/);
+    assert.equal(second.calls.filter((c) => c.startsWith('plan')).length, 1, 'no second plan');
+    const fresh = t.exec(t.bound({ PREFLIGHT_PLAN_APPROVAL: 'PR-234#approval-two' }));
+    assert.equal(fresh.code, 0, fresh.stderr);
+    for (const call of fresh.calls) assert.doesNotMatch(call, /^(apply|destroy|import|state)/);
+    assert.equal(
+      spawnSync(
+        'git',
+        ['status', '--porcelain', '--untracked-files=all', '--', 'infrastructure', 'ops'],
+        { cwd: t.repo.dir, encoding: 'utf8' },
+      ).stdout.trim(),
+      '',
+      'nothing written into the production paths',
+    );
+  });
+
+  it('a failed or destructive plan still consumes the approval and is never reported as a pass', () => {
+    const t = setup();
+    const destructive = t.exec(
+      t.bound({ FAKE_PLAN_SUMMARY: 'Plan: 1 to add, 1 to change, 0 to destroy.' }),
+    );
+    assert.equal(destructive.code, 2);
+    assert.match(destructive.stderr, /changes or destroys/);
+    const again = t.exec(t.bound());
+    assert.equal(again.code, 2);
+    assert.match(again.stderr, /already used/);
+  });
+
+  it('the script text binds the plan to the three inputs and never applies', () => {
+    const plan = read('ops/production/plan-readiness.sh');
+    for (const name of [
+      'PREFLIGHT_APPROVED_COMMIT',
+      'PREFLIGHT_PLAN_APPROVAL',
+      'PREFLIGHT_TFVARS_SHA256',
+    ])
+      assert.match(plan, new RegExp(name));
+    assert.match(plan, /mkdir "\$LEDGER\/\$APPROVAL_ID"/);
+    assert.match(plan, /merge-base --is-ancestor/);
+  });
+});
+
 describe('template, CI and documentation', () => {
   it('the operator template holds placeholders only and never a real identifier', () => {
     const text = read('infrastructure/production/terraform/operator.tfvars.example');
@@ -929,6 +1335,10 @@ describe('template, CI and documentation', () => {
     assert.equal(interfaceNames().length, 10, 'the Terraform asks for ten interface endpoints');
     assert.match(doc, /\bten interface/i);
     assert.match(doc, /not an invoice/i);
+    assert.match(doc, /--commit/);
+    assert.match(doc, /one-run approval/i);
+    assert.match(doc, /custom MAIL FROM/);
+    assert.match(doc, /clean checkout/i);
     const runbook = read('docs/OPS-PRODUCTION.md');
     assert.match(runbook, /certificate[^\n]*(before|prior to)[^\n]*(provision|apply)/i);
     assert.match(runbook, /ISSUED[^\n]*_before_ provisioning/, 'step 1 puts the certificate first');

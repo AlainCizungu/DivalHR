@@ -4,15 +4,19 @@
 Operator-run, from a checkout of the release being inspected, with the operator's own AWS CLI
 credentials:
 
-  preflight.py run --region us-east-1 [--ami-id ami-...] [--sender-domain example.com]
-                   [--instance-type m6i.large] [--out DIR]
-  preflight.py verify DIR
+  preflight.py run --region us-east-1 --commit <approved 40-character sha>
+                   [--ami-id ami-...] [--sender-domain example.com] [--instance-type m6i.large] [--out DIR]
+  preflight.py verify DIR [--expect-commit SHA]
   preflight.py operations
 
 It discovers and validates prerequisites ONLY. Every AWS call goes through one allow-list
 (ALLOWED): only describe-, list- and get- operations that return metadata, never a secret, a
 credential or a certificate body. It creates, changes and deletes nothing in AWS, DNS, ACM, SES,
 GitHub or hr-dev, and it does not touch Terraform state (it never runs Terraform).
+
+The run is bound to evidence: it refuses unless the checkout is clean (no uncommitted tracked change,
+nothing untracked under the production paths) at the explicit approved commit, which must already be
+on origin/main. The commit, tree and the tool's own checksum are written into the evidence.
 
 Fail closed: a missing certificate, sending identity, candidate image, permission or quota is a
 blocker, never a pass. Exit codes: 0 no blocker; 3 blockers found (the evidence is still written);
@@ -376,6 +380,26 @@ def check_dns_and_certificate(aws: AwsReadOnly, ctx: Context, red: "Redactor") -
 
 
 # ---- section 3: SES --------------------------------------------------------------------------
+def spf_alignment(ident: dict, domain: str, title: str) -> dict:
+    """SPF alignment for mail sent through SES: a verified custom MAIL FROM subdomain of the sender
+    domain whose own DNS has an SPF record naming Amazon SES. Without it SPF does not align with the
+    From address and DMARC rests on DKIM alone."""
+    attrs = ident.get("MailFromAttributes") or {}
+    mail_from = str(attrs.get("MailFromDomain", "")).lower()
+    state = str(attrs.get("MailFromDomainStatus", "")).upper()
+    if not mail_from:
+        return item(3, "spf_aligned", title, "ABSENT", "no custom MAIL FROM domain: SES uses its own, so SPF cannot align with the From domain and DMARC would rest on DKIM alone")
+    if not mail_from.endswith("." + domain):
+        return item(3, "spf_aligned", title, "FAIL", "the MAIL FROM domain is not a subdomain of the sender domain, so SPF would not align")
+    if state != "SUCCESS":
+        return item(3, "spf_aligned", title, "PENDING" if state in ("PENDING", "") else "FAIL", "the custom MAIL FROM domain is not verified by SES")
+    text = txt_records(mail_from)
+    if text is None:
+        return item(3, "spf_aligned", title, "UNKNOWN", "the MAIL FROM SPF lookup could not be made")
+    ok = "v=spf1" in text and "amazonses.com" in text
+    return item(3, "spf_aligned", title, "PASS" if ok else "ABSENT", "a verified custom MAIL FROM domain" + (" with an SPF record naming Amazon SES" if ok else " but no SPF record naming Amazon SES"))
+
+
 def check_ses(aws: AwsReadOnly, ctx: Context, services: dict) -> list[dict]:
     out: list[dict] = []
     smtp = f"com.amazonaws.{ctx.region}.email-smtp"
@@ -392,29 +416,35 @@ def check_ses(aws: AwsReadOnly, ctx: Context, services: dict) -> list[dict]:
         out.append(item(3, "ses_sending", "SES sending enabled", "PASS" if account.get("SendingEnabled") else "DISABLED", f"enforcement {account.get('EnforcementStatus', 'unknown')}"))
 
     domain = ctx.sender_domain
+    spf_title = "SPF aligned for SES mail (custom MAIL FROM subdomain with its own SPF record)"
     if not domain:
-        for key, title in (("ses_identity", "SES sending identity for the approved sender domain"), ("ses_dkim", "DKIM"), ("spf", "SPF"), ("dmarc", "DMARC")):
+        for key, title in (("ses_identity", "SES sending identity for the approved sender domain"), ("ses_dkim", "DKIM"), ("spf_aligned", spf_title), ("dmarc", "DMARC")):
             out.append(item(3, key, title, "MISSING", "no sender domain was supplied (--sender-domain)"))
     else:
         status, ident = aws.call("sesv2", "get-email-identity", "--email-identity", domain)
         if status == "notfound":
-            out.append(item(3, "ses_identity", "SES sending identity for the approved sender domain", "ABSENT", "no identity exists for the domain"))
-            out.append(item(3, "ses_dkim", "DKIM", "ABSENT", "no identity"))
+            for key, title, word in (("ses_identity", "SES sending identity for the approved sender domain", "ABSENT"), ("ses_dkim", "DKIM", "ABSENT"), ("spf_aligned", spf_title, "ABSENT")):
+                out.append(item(3, key, title, word, "no sending identity exists for the domain"))
         elif status != "ok":
-            out.append(item(3, "ses_identity", "SES sending identity for the approved sender domain", "UNKNOWN", "the identity could not be read"))
-            out.append(item(3, "ses_dkim", "DKIM", "UNKNOWN", "the identity could not be read"))
+            for key, title in (("ses_identity", "SES sending identity for the approved sender domain"), ("ses_dkim", "DKIM"), ("spf_aligned", spf_title)):
+                out.append(item(3, key, title, "UNKNOWN", "the identity could not be read"))
         else:
             out.append(item(3, "ses_identity", "SES sending identity for the approved sender domain", "VERIFIED" if ident.get("VerifiedForSendingStatus") else "PENDING", "VERIFIED, PENDING or ABSENT only"))
             dkim = str(ident.get("DkimAttributes", {}).get("Status", "")).upper()
             word = "PASS" if dkim == "SUCCESS" else ("PENDING" if dkim in ("PENDING", "NOT_STARTED", "") else "FAIL")
-            out.append(item(3, "ses_dkim", "DKIM", word, "tokens are never read or recorded"))
-        for key, title, name, needle in (
-            ("spf", "SPF", domain, "v=spf1"),
-            ("dmarc", "DMARC", f"_dmarc.{domain}", "v=dmarc1"),
-        ):
-            text = txt_records(name)
-            word = "UNKNOWN" if text is None else ("PASS" if needle in text else "ABSENT")
-            out.append(item(3, key, title, word, "a TXT lookup on a public resolver; the record is never recorded"))
+            out.append(item(3, "ses_dkim", "DKIM", word, "tokens are never read or recorded; an aligned DKIM signature is what lets DMARC pass"))
+            out.append(spf_alignment(ident, domain, spf_title))
+        # An SPF record on the sender domain itself is NOT readiness: SES sends from its own MAIL FROM
+        # domain unless a custom one is verified, so an apex record does not align with the From address.
+        apex = txt_records(domain)
+        out.append(
+            item(3, "spf_domain_record", "SPF record on the sender domain itself (informational)",
+                 "UNKNOWN" if apex is None else ("PASS" if "v=spf1" in apex else "ABSENT"),
+                 "present or absent only; it does not make SES mail SPF-aligned, which needs the custom MAIL FROM line above",
+                 blocking=False)
+        )
+        dmarc = txt_records(f"_dmarc.{domain}")
+        out.append(item(3, "dmarc", "DMARC record on the sender domain", "UNKNOWN" if dmarc is None else ("PASS" if "v=dmarc1" in dmarc else "ABSENT"), "a TXT lookup on a public resolver; the record is never recorded"))
     out.append(item(3, "smtp_credentials", "SMTP credentials", "INFO", "none were created or read; credential creation is a separately approved step", blocking=False))
     return out
 
@@ -711,7 +741,8 @@ def render_markdown(doc: dict) -> str:
     lines = [
         "# OPS-PROD-001: read-only production preflight",
         "",
-        f"- Release commit inspected: `{doc['commit']}`" + (" (working tree has tracked changes)" if doc["dirty"] else ""),
+        f"- Approved release commit inspected: `{doc['commit']}` (tree `{doc['tree']}`, clean checkout, on origin/main)",
+        f"- Tool checksum (preflight.py sha256): `{doc['tool_sha256']}`",
         f"- Region: `{doc['region']}`",
         f"- Timestamp (UTC): `{doc['timestamp']}`",
         f"- Verdict: **{doc['verdict']}**",
@@ -760,7 +791,7 @@ def write_evidence(doc: dict, red: Redactor, out_dir: Path) -> None:
         (out_dir / name).chmod(stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
 
 
-def verify_evidence(directory: Path) -> list[str]:
+def verify_evidence(directory: Path, expect_commit: str | None = None) -> list[str]:
     problems: list[str] = []
     expected = {"report.json", "report.md", "SHA256SUMS"}
     present = {p.name for p in directory.iterdir()} if directory.is_dir() else set()
@@ -795,6 +826,14 @@ def verify_evidence(directory: Path) -> list[str]:
             problems.append("report.json: the verdict does not match the blockers")
         if doc.get("statement") != NO_CHANGE:
             problems.append("report.json: the no-change statement differs")
+        if not SHA40.fullmatch(str(doc.get("commit", ""))) or not SHA40.fullmatch(str(doc.get("tree", ""))):
+            problems.append("report.json: the evidence is not bound to a full commit and tree")
+        if doc.get("checkout") != "clean":
+            problems.append("report.json: the evidence was not produced from a clean checkout")
+        if not re.fullmatch(r"[0-9a-f]{64}", str(doc.get("tool_sha256", ""))):
+            problems.append("report.json: the tool checksum is missing")
+        if expect_commit and doc.get("commit") != expect_commit:
+            problems.append("report.json: the evidence was produced at a different commit than expected")
     except (KeyError, ValueError):
         problems.append("report.json: not a valid report")
     return problems
@@ -812,28 +851,72 @@ def effective_region() -> str:
     return proc.stdout.strip()
 
 
-def validate_inputs(args: argparse.Namespace) -> None:
+SHA40 = re.compile(r"[0-9a-f]{40}")
+DOMAIN = re.compile(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}")
+AMI_ID = re.compile(r"ami-[0-9a-f]{8,17}")
+# Paths whose content the evidence vouches for: nothing untracked or modified may sit under them.
+BOUND_PATHS = ("infrastructure/production", "ops/production", "docs/OPS-PRODUCTION-PREFLIGHT.md")
+
+
+def clean_sender_domain(value: str, source: str) -> str:
+    """The sender domain is operator input from a flag or the environment: lower-case domain names only."""
+    if value and (not DOMAIN.fullmatch(value) or "hr-dev" in value or value.startswith("localhost")):
+        raise Refusal(f"{source} must be a plain lower-case production domain name (never an e-mail address, a test host or a value with spaces or newlines)")
+    return value
+
+
+def clean_ami_id(value: str, source: str) -> str:
+    if value and not AMI_ID.fullmatch(value):
+        raise Refusal(f"{source} is not an AMI id")
+    return value
+
+
+def checkout_binding(commit: str) -> dict:
+    """Evidence is only produced from a clean checkout at the explicit approved commit, which must
+    already be on origin/main. Anything else is refused before a single AWS call."""
+    if not SHA40.fullmatch(commit or ""):
+        raise Refusal("--commit is required: the full 40-character approved commit")
+    if git_value("rev-parse", "HEAD") != commit:
+        raise Refusal("the checkout is not at the approved commit")
+    if git_value("status", "--porcelain", "--untracked-files=no"):
+        raise Refusal("tracked files have uncommitted changes; use a clean checkout")
+    if git_value("status", "--porcelain", "--untracked-files=all", "--", *BOUND_PATHS):
+        raise Refusal("untracked or modified files exist under the production paths; use a clean checkout")
+    try:
+        contained = subprocess.run(
+            ["git", "-C", str(REPO), "merge-base", "--is-ancestor", commit, "origin/main"],
+            capture_output=True, timeout=30, check=False,
+        ).returncode == 0
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        contained = False
+    if not contained:
+        raise Refusal("the approved commit is not on origin/main (git fetch, and approve a merged commit)")
+    tool = hashlib.sha256((REPO / "ops/production/preflight.py").read_bytes()).hexdigest()
+    return {"commit": commit, "tree": git_value("rev-parse", "HEAD^{tree}"), "tool_sha256": tool}
+
+
+def validate_inputs(args: argparse.Namespace) -> dict:
     if not re.fullmatch(r"[a-z]{2}(-[a-z]+)+-\d", args.region or ""):
         raise Refusal("--region is required (an explicit AWS region such as us-east-1)")
     if any(name.startswith("AWS_ENDPOINT_URL") for name in os.environ):
         raise Refusal("an AWS endpoint override is set; the preflight only talks to the real AWS endpoints")
-    if args.ami_id and not re.fullmatch(r"ami-[0-9a-f]{8,17}", args.ami_id):
-        raise Refusal("--ami-id is not an AMI id")
-    if args.sender_domain and not re.fullmatch(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}", args.sender_domain):
-        raise Refusal("--sender-domain must be a lower-case domain name, never an e-mail address")
+    # Flags and environment are validated by the same rules, after the environment is resolved.
+    args.ami_id = clean_ami_id(args.ami_id or os.environ.get("PREFLIGHT_AMI_ID", ""), "the AMI id")
+    args.sender_domain = clean_sender_domain(
+        args.sender_domain or os.environ.get("PREFLIGHT_SENDER_DOMAIN", ""), "the sender domain"
+    )
     if not re.fullmatch(r"[a-z0-9]+\.[a-z0-9]+", args.instance_type):
         raise Refusal("--instance-type is not an instance type")
+    binding = checkout_binding(args.commit)
     configured = effective_region()
     if configured != args.region:
         raise Refusal("the effective AWS CLI region differs from --region; nothing was called")
+    return binding
 
 
 def run(args: argparse.Namespace) -> int:
-    validate_inputs(args)
-    ami = args.ami_id or os.environ.get("PREFLIGHT_AMI_ID", "")
-    if ami and not re.fullmatch(r"ami-[0-9a-f]{8,17}", ami):
-        raise Refusal("PREFLIGHT_AMI_ID is not an AMI id")
-    domain = args.sender_domain or os.environ.get("PREFLIGHT_SENDER_DOMAIN", "")
+    binding = validate_inputs(args)
+    ami, domain = args.ami_id, args.sender_domain
     ctx = Context(args.region, ami, domain, args.instance_type)
     red = Redactor()
     aws = AwsReadOnly(args.region)
@@ -859,8 +942,10 @@ def run(args: argparse.Namespace) -> int:
     doc = {
         "schema": SCHEMA,
         "tool": "ops/production/preflight.py",
-        "commit": git_value("rev-parse", "HEAD") or "unknown",
-        "dirty": bool(git_value("status", "--porcelain", "--untracked-files=no")),
+        "commit": binding["commit"],
+        "tree": binding["tree"],
+        "tool_sha256": binding["tool_sha256"],
+        "checkout": "clean",
         "region": args.region,
         "timestamp": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "inputs": {"candidate_ami_supplied": bool(ami), "sender_domain_supplied": bool(domain)},
@@ -886,12 +971,14 @@ def main(argv: list[str]) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     run_p = sub.add_parser("run")
     run_p.add_argument("--region")
+    run_p.add_argument("--commit", help="the full approved commit; the checkout must be clean and at this commit")
     run_p.add_argument("--ami-id")
     run_p.add_argument("--sender-domain")
     run_p.add_argument("--instance-type", default="m6i.large")
     run_p.add_argument("--out")
     verify_p = sub.add_parser("verify")
     verify_p.add_argument("directory")
+    verify_p.add_argument("--expect-commit", help="fail unless the evidence was produced at this exact commit")
     sub.add_parser("operations")
     args = parser.parse_args(argv)
     try:
@@ -900,7 +987,7 @@ def main(argv: list[str]) -> int:
                 print(f"{service} {operation}")
             return EXIT_OK
         if args.command == "verify":
-            problems = verify_evidence(Path(args.directory))
+            problems = verify_evidence(Path(args.directory), args.expect_commit)
             for problem in problems:
                 print(f"FAIL: {problem}")
             print("evidence verified: checksums, redaction and statement intact" if not problems else "evidence NOT verified")

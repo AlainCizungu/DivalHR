@@ -57,7 +57,7 @@ the application-consistent backup (section 9).
 Not part of LAUNCH-002. Listed so the first execution is mechanical and every step leaves evidence:
 
 1. **Read-only preflight, then the certificate** (each separately approved). First run the read-only preflight
-   (`bash ops/production/preflight.sh run --region us-east-1 ...`, [OPS-PRODUCTION-PREFLIGHT](OPS-PRODUCTION-PREFLIGHT.md));
+   (`bash ops/production/preflight.sh run --region us-east-1 --commit <approved commit> ...`, [OPS-PRODUCTION-PREFLIGHT](OPS-PRODUCTION-PREFLIGHT.md));
    it changes nothing. The ACM certificate for `divalhr.com`, `www.divalhr.com` and `app.divalhr.com` must then be
    **requested and DNS-validated until it is ISSUED _before_ provisioning**: the HTTPS listener needs `certificate_arn` when
    Terraform applies, so the certificate cannot be validated afterwards.

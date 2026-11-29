@@ -12,20 +12,28 @@ application). `hr-dev.dival.ai` stays synthetic-only and untouched; no productio
 
 ## 1. Run it
 
-On the operator's workstation, from a checkout of the release being inspected, with the operator's own AWS CLI
+On the operator's workstation, from a **clean checkout** of the approved release, with the operator's own AWS CLI
 credentials and a default region of exactly `us-east-1`:
 
 ```bash
-bash ops/production/preflight.sh run --region us-east-1 \
+bash ops/production/preflight.sh run --region us-east-1 --commit <approved 40-character commit> \
   --ami-id <candidate image> --sender-domain <approved sender domain>
-bash ops/production/preflight.sh verify preflight-evidence/<run directory>
+bash ops/production/preflight.sh verify preflight-evidence/<run directory> --expect-commit <approved commit>
 ```
+
+`--commit` is mandatory and must be the full 40-character approved commit. Before any AWS call the tool refuses
+(exit 2) unless `HEAD` is exactly that commit, the commit is an ancestor of `origin/main`, and there is no uncommitted or
+untracked change under `ops/`, `infrastructure/` or the preflight test. The evidence records the commit, its tree, the
+`clean checkout` fact and the checksum of the tool itself, so a report cannot describe code other than the approved
+release. `verify --expect-commit` rejects evidence from a different commit.
 
 `--region` is mandatory and has no default. The tool refuses (exit 2, no AWS call) when it is missing, when the
 effective AWS CLI region (`AWS_REGION`, `AWS_DEFAULT_REGION` or the configured profile) differs from it, or when an AWS
 endpoint override is set. The candidate image and the sender domain are operator inputs: without them the corresponding
-results are `MISSING`. The preflight never picks a public image. The sender domain is a domain name, never an e-mail
-address. `--instance-type` defaults to `m6i.large`, the Terraform default.
+results are `MISSING`. The preflight never picks a public image. The sender domain is a lower-case domain name, never an e-mail
+address; it and the AMI id are validated the same way whether they come from a flag or from `PREFLIGHT_SENDER_DOMAIN` /
+`PREFLIGHT_AMI_ID`, and a malformed value, an address, a test host such as `hr-dev.dival.ai` or a multi-line value is
+refused before any AWS call. `--instance-type` defaults to `m6i.large`, the Terraform default.
 
 Exit codes: `0` no blocker, `3` blockers found (the evidence is still written), `2` refused, `4` the redaction check
 failed (nothing was written). Evidence goes to `preflight-evidence/` (ignored by Git).
@@ -41,7 +49,7 @@ rejects any operation name that contains a verb of change. Mutation permissions 
 | --- | --- | --- |
 | 1 Identity and region | `PASS`, `FAIL`, `UNKNOWN` | Valid `sts:GetCallerIdentity` (the account id is never recorded); effective region equals the explicit region; at least two usable availability zones (only the zone suffixes and counts are recorded); every read call the preflight needs is permitted |
 | 2 DNS and certificate | `PASS`, `ABSENT`, `AMBIGUOUS`, `INCOMPLETE` | One public hosted zone for `divalhr.com`; an **ISSUED** ACM certificate in the region whose names include **all three exact names** (a wildcard or two names is `INCOMPLETE`) |
-| 3 SES | `VERIFIED`, `PENDING`, `ABSENT`, `SANDBOX`, `DISABLED`, `PASS`, `MISSING` | The `email-smtp` VPC endpoint service; sending identity of the sender domain; production access (not sandbox); sending enabled; DKIM; SPF and DMARC from public DNS TXT lookups. No token or record value is printed; no SMTP credential is created or read |
+| 3 SES | `VERIFIED`, `PENDING`, `ABSENT`, `SANDBOX`, `DISABLED`, `PASS`, `MISSING` | The `email-smtp` VPC endpoint service; sending identity of the sender domain; production access (not sandbox); sending enabled; DKIM; DMARC from a public DNS TXT lookup. SPF readiness (`spf_aligned`) needs a **verified custom MAIL FROM** subdomain of the sender domain with its own SPF record: a record on the sender domain alone does not make SES mail SPF-aligned, so it is reported only as information (`spf_domain_record`). DMARC can still pass through aligned DKIM. No token or record value is printed; no SMTP credential is created or read |
 | 4 Infrastructure | `PASS`, `INCOMPLETE`, `ABSENT`, `FAIL`, `COLLISION`, `UNKNOWN` | The interface endpoint services named in `network.tf` (9 platform + SES) and the S3 gateway service; the instance type offered in two candidate zones and one host zone with every endpoint service; reachability of the ALB, WAFv2, EBS gp3, KMS, S3, ECR, Secrets Manager, SSM, CloudWatch, SNS, Route 53 health check and DLM APIs; no existing `divalhr-prod` resource in 22 resource families |
 | 5 AMI | `PASS`, `FAIL`, `MISSING`, `NOT_PROVEN` | Candidate image `available`, architecture matches the instance type, EBS-backed, root snapshot (an encrypted root can be made at launch), ENA, not deprecated |
 | 6 Quotas | `OK`, `LOW`, `UNKNOWN` | EC2 vCPUs, VPCs, interface endpoints per VPC, internet gateways, ALBs, gp3 storage, WAF web ACLs, ECR repositories, SES sending limit; EIP and NAT (expected none: the Terraform creates none) |
@@ -139,9 +147,17 @@ committed, and no value is copied from hr-dev.
 **separate, explicitly gated** step, never part of the preflight:
 
 ```bash
-PREFLIGHT_REGION=us-east-1 bash ops/production/plan-readiness.sh terraform.tfvars                         # init and validate only
-PREFLIGHT_ALLOW_PLAN=yes PREFLIGHT_REGION=us-east-1 bash ops/production/plan-readiness.sh terraform.tfvars  # plan, when a gate authorizes it
+PREFLIGHT_REGION=us-east-1 bash ops/production/plan-readiness.sh terraform.tfvars   # init and validate only
+PREFLIGHT_ALLOW_PLAN=yes PREFLIGHT_REGION=us-east-1 \
+  PREFLIGHT_APPROVED_COMMIT=<40-character commit> PREFLIGHT_PLAN_APPROVAL=<approval reference> \
+  PREFLIGHT_TFVARS_SHA256=<sha256 of terraform.tfvars> \
+  bash ops/production/plan-readiness.sh terraform.tfvars                              # plan, when a gate authorizes it
 ```
+
+A plan is bound to three things: the approved commit (clean checkout, on `origin/main`), a **one-run approval** reference,
+and the checksum of the exact `terraform.tfvars`. The approval is recorded in a local ledger before Terraform runs, so
+the same approval cannot plan twice, even when the plan fails; a changed tfvars file needs a new checksum and a new
+approval.
 
 It refuses to plan (exit 3, `NOT RUN`) until every operator input exists and no placeholder remains. It works in a
 throw-away copy of the Terraform directory with no backend, no state file and no plan file, runs
