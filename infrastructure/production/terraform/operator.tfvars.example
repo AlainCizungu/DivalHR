@@ -1,0 +1,21 @@
+# OPS-PROD-001: operator template of the production Terraform inputs. PLACEHOLDERS ONLY.
+# Copy to terraform.tfvars (untracked: *.tfvars is ignored) and fill in the values the read-only
+# preflight verified. Never commit real identifiers, and never copy values from hr-dev.
+
+region             = "us-east-1"
+availability_zones = ["us-east-1REPLACE", "us-east-1REPLACE"] # exactly two; the first is the host zone
+ami_id             = "REPLACE-WITH-THE-VERIFIED-CANDIDATE-IMAGE"
+certificate_arn    = "REPLACE-WITH-THE-ISSUED-CERTIFICATE-REFERENCE"
+manage_dns         = false # DNS is changed by hand under a separate approval
+# hosted_zone_id   = "REPLACE-ONLY-IF-DNS-MANAGEMENT-IS-LATER-APPROVED"
+alarm_email           = "REPLACE-WITH-THE-MONITORED-OPERATIONS-ADDRESS"
+email_submission_port = 587
+
+# Sizing and retention defaults (change only with a recorded reason):
+# instance_type           = "m6i.large"
+# root_volume_gb          = 40
+# data_volume_gb          = 100
+# backup_noncurrent_days  = 35
+# evidence_retention_days = 365
+# snapshot_retention_count = 14
+# log_retention_days      = 90

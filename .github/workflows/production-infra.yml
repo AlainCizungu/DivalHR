@@ -2,7 +2,8 @@ name: production infrastructure
 # LAUNCH-002 (R231-7): the production infrastructure and operations code are checked on every
 # pull request that touches them, with no cloud credentials and no state: Terraform formatting and
 # validation (pinned version, backend disabled), shellcheck of every production script, and the
-# production policy suite (egress, SES SMTP routability, deploy gate, journeys).
+# production policy suite (egress, SES SMTP routability, deploy gate, journeys) and the tooling tests of
+# the read-only production preflight (OPS-PROD-001).
 on:
   pull_request:
     paths:
@@ -11,6 +12,7 @@ on:
       - 'ops/hr-dev/**'
       - 'scripts/ops/production-policy.test.mjs'
       - 'scripts/ops/evidence.test.mjs'
+      - 'scripts/ops/preflight.test.mjs'
       - 'apps/web/e2e/production/**'
       - 'apps/web/playwright.production.config.ts'
       - '.github/workflows/production-infra.yml'
@@ -60,4 +62,4 @@ jobs:
           shellcheck --version
           shellcheck -x -P SCRIPTDIR -S warning ops/production/*.sh
       - name: production policy suite and verification-record gate
-        run: node --test scripts/ops/production-policy.test.mjs scripts/ops/evidence.test.mjs
+        run: node --test scripts/ops/production-policy.test.mjs scripts/ops/evidence.test.mjs scripts/ops/preflight.test.mjs
