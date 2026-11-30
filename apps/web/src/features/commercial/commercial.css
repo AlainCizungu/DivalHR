@@ -1264,13 +1264,20 @@ html:has(.commercial) {
 /* Responsive */
 @media (max-width: 1343px) {
   .commercial-nav,
-  .commercial-header .commercial-header__signin,
   .commercial-header .commercial-header__demo {
     display: none;
   }
 
   .commercial-menu-button {
     display: inline-flex;
+  }
+}
+
+/* Sign in stays in the header down to tablet width (laptops at 1280 px keep the existing entry point);
+   below it, it lives in the menu. */
+@media (max-width: 639px) {
+  .commercial-header .commercial-header__signin {
+    display: none;
   }
 }
 

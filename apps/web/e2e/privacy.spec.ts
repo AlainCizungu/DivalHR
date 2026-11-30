@@ -386,6 +386,8 @@ test('LAUNCH-001 journey 2: the platform activates a synthetic policy, a hold bl
   for (const box of await checklist.getByRole('checkbox').all()) await box.check();
   await checklist.getByLabel('Référence de l’examen', { exact: true }).fill('SYNTHETIC-REVIEW-1');
   await checklist.getByTestId('privacy-checklist-save').click();
+  // The form closes once the checklist is stored; approving before that would race the save.
+  await expect(checklist).toHaveCount(0);
   await policy.getByTestId('privacy-policy-to-APPROVED').click();
   await expect(policy).toHaveAttribute('data-state', 'APPROVED');
   await policy.getByTestId('privacy-policy-to-ACTIVE').click();

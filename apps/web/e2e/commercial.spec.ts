@@ -198,6 +198,13 @@ test('English prospective employer: clean positioning, real product, team image,
     expect(key).toMatch(/^divalhr[.:]|^oidc\.|locale|theme|pref/iu);
   }
 
+  // At a 1280 px laptop width the header keeps Sign in (the demo call to action moves into the menu).
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(
+    page.getByRole('banner').getByRole('button', { name: 'Sign in', exact: true }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   // The footer: legal pages, no dead link, no social row until a profile is verified.
   const footer = page.getByRole('contentinfo');
   await footer.scrollIntoViewIfNeeded();
