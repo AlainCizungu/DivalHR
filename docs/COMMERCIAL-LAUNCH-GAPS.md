@@ -23,3 +23,17 @@ Every customer-visible capability that is not `PILOT_AVAILABLE` (LAUNCH-004, Iss
 | `backup-recovery` | PLANNED | A production environment and agreed recovery objectives. | DIVALHR | UNSCHEDULED | no | blocks | no | no | A production environment story is scheduled. | EN: Backup and recovery procedures are being built and rehearsed in the pilot environment. No recovery commitment is offered yet. FR: Les procédures de sauvegarde et de reprise sont en cours de construction et de répétition dans l’environnement pilote. Aucun engagement de reprise n’est offert pour l’instant. |
 | `ai-guided-assistance` | PLANNED | Governed design under docs/AI-GOVERNANCE.md. | DIVALHR | UNSCHEDULED | no | no | no | blocks | A guided-assistance story is scheduled. | EN: Guided assistance, exception explanations, policy-aware support, workflow recommendations and employee self-service help are planned. FR: L’assistance guidée, l’explication des exceptions, l’aide tenant compte des politiques, les recommandations de flux de travail et l’aide en libre-service pour les employés sont prévues. |
 | `native-mobile-apps` | PLANNED | Design, build and store distribution. | DIVALHR | UNSCHEDULED | no | no | no | blocks | A native-app story is scheduled. | EN: Native mobile applications are planned. FR: Les applications mobiles natives sont prévues. |
+
+## Social profiles (LAUNCH-004B, Issue #240)
+
+A network appears in the public footer only when a verified HTTPS profile URL is configured in apps/web/src/features/commercial/social.tsx (SOCIAL_PROFILES). Until then it is omitted and listed here.
+
+| Network | Verified HTTPS profile | Shown in the footer | Review condition |
+| --- | --- | --- | --- |
+| linkedin | none | no (omitted) | The owner confirms the official DivalHR profile on this network and supplies its HTTPS URL. |
+| x | none | no (omitted) | The owner confirms the official DivalHR profile on this network and supplies its HTTPS URL. |
+| facebook | none | no (omitted) | The owner confirms the official DivalHR profile on this network and supplies its HTTPS URL. |
+| instagram | none | no (omitted) | The owner confirms the official DivalHR profile on this network and supplies its HTTPS URL. |
+| youtube | none | no (omitted) | The owner confirms the official DivalHR profile on this network and supplies its HTTPS URL. |
+
+To add a network: set its URL in `SOCIAL_PROFILES` (one line) and in `socialProfiles` of the source, then run `node scripts/ops/commercial-docs.mjs --write`.

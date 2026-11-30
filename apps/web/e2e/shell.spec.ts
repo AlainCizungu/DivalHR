@@ -245,7 +245,7 @@ test.describe('desktop', () => {
     for (const label of ['English', 'Français'] as const) {
       await chooseLocale(page, label);
       // LAUNCH-004: the commercial page keeps exactly one Sign in button in the main content (the
-      // shared sign-in helper relies on it); the only other button there is the reel's play control.
+      // shared sign-in helper relies on it); there is no other plain sign-in button there.
       await expect(
         page
           .getByRole('main')

@@ -132,7 +132,7 @@ export function AppShell({
   const platformOnly = roles.length > 0 && roles.every((role) => role === 'platform-admin');
 
   if (session.kind === 'anonymous' && route?.anonymousFrame === 'landing') {
-    return <CommercialFrame environment={environment}>{children}</CommercialFrame>;
+    return <CommercialFrame>{children}</CommercialFrame>;
   }
   if (session.kind === 'anonymous' || route?.frame === 'public') {
     return (

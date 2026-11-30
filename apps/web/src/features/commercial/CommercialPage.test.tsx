@@ -1,57 +1,34 @@
 import { resources } from '@divalhr/localization';
-import { act, render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { initI18n } from '../../i18n';
 import { renderApp } from '../../test/renderApp';
-import { ProductReel, REEL_SECONDS, SCENE_SECONDS } from './CommercialMedia';
 import forbidden from './forbidden-claims.json';
 import source from './launch-truth.json';
 import { applyPageMeta, structuredData } from './metadata';
+import { isPublicCapability } from './truth';
 
 /**
  * LAUNCH-004 (Issue #228): component and route tests of the commercial page, in both languages.
  * The truth rules themselves (statuses, evidence, gaps, Markdown) are enforced by
  * scripts/ops/commercial-truth.test.mjs; here the rendered page must agree with that source.
  */
-const STATUSES = [
-  'PILOT_AVAILABLE',
-  'CONFIGURATION_REQUIRED',
-  'PARTNER_REQUIRED',
-  'PLANNED',
-] as const;
-const CAPABILITY_IDS = source.capabilities.map((capability) => capability.id);
-const STATUS_OF = new Map(
-  source.capabilities.map((capability) => [capability.id, capability.status]),
-);
+const CAPABILITY_IDS = new Set(source.capabilities.map((capability) => capability.id));
 const CLAIMS = forbidden.claims.map((pattern) => new RegExp(pattern, forbidden.flags));
 const SYNTHETIC = new RegExp(forbidden.syntheticInternals, forbidden.flags);
+/** LAUNCH-004B (Issue #240): nothing of this may reach an anonymous visitor, in either language. */
+const INTERNAL_LANGUAGE =
+  /pilot|pilote|bêta|\bbeta\b|preview|aperçu|coming soon|bientôt disponible|roadmap|feuille de route|test environment|environnement de test|PILOT_AVAILABLE|CONFIGURATION_REQUIRED|PARTNER_REQUIRED|(?<![A-Za-zÀ-ÿ])PLANNED|backlog|acceptance|critères d’acceptation|release/iu;
 
 const NAV = {
-  en: [
-    'Product',
-    'Solutions',
-    'Payroll',
-    'Employee services',
-    'Partner network',
-    'Security',
-    'Pilot program',
-  ],
-  fr: [
-    'Produit',
-    'Solutions',
-    'Paie',
-    'Services aux employés',
-    'Réseau de partenaires',
-    'Sécurité',
-    'Programme pilote',
-  ],
+  en: ['Product', 'Solutions', 'Payroll', 'Employee services', 'Partners', 'Security'],
+  fr: ['Produit', 'Solutions', 'Paie', 'Services aux employés', 'Partenaires', 'Sécurité'],
 } as const;
 
 async function renderPage(locale: 'en' | 'fr') {
   const view = await renderApp('/', locale);
-  await screen.findByTestId('commercial-pilot-badge');
+  await screen.findByTestId('commercial-story');
   return view;
 }
 
@@ -62,16 +39,40 @@ afterEach(() => {
 describe.each(['en', 'fr'] as const)('commercial page (%s)', (locale) => {
   const c = resources[locale].common.commercial;
 
-  it('shows the fixed headline, the controlled-pilot badge and the positioning statement', async () => {
-    await renderPage(locale);
+  it('shows the headline and the two hero calls to action, with no status or environment language', async () => {
+    const { container } = await renderPage(locale);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(c.hero.title);
-    expect(screen.getByTestId('commercial-pilot-badge')).toHaveTextContent(c.badge.pilot);
-    expect(c.badge.pilot).toBe(locale === 'en' ? 'Controlled pilot' : 'Pilote contrôlé');
-    expect(screen.getByText(c.hero.positioning)).toBeInTheDocument();
+    const main = screen.getByRole('main');
+    expect(within(main).getAllByRole('link', { name: c.cta.demo }).length).toBeGreaterThan(0);
+    const explore = within(main).getByRole('link', { name: c.cta.explore });
+    expect(explore).toHaveAttribute('href', '#product');
+    expect(container.querySelector('[data-testid="commercial-pilot-badge"]')).toBeNull();
+    expect(container.querySelector('[data-capability-badge], [data-status]')).toBeNull();
     expect(document.documentElement.lang).toBe(locale);
   });
 
-  it('has the public navigation, the persistent demo call to action and a working mobile menu', async () => {
+  it('carries no pilot, beta, preview, roadmap, test-environment or status wording anywhere a visitor can read it', async () => {
+    const { container } = await renderPage(locale);
+    expect(container.textContent).not.toMatch(INTERNAL_LANGUAGE);
+    for (const node of container.querySelectorAll('[aria-label], [alt], [title]')) {
+      const names = [
+        node.getAttribute('aria-label'),
+        node.getAttribute('alt'),
+        node.getAttribute('title'),
+      ].join(' ');
+      expect(names).not.toMatch(INTERNAL_LANGUAGE);
+    }
+    for (const text of [
+      c.meta.title,
+      c.meta.description,
+      c.meta.ogTitle,
+      c.meta.ogDescription,
+      c.meta.ogImageAlt,
+    ])
+      expect(text).not.toMatch(INTERNAL_LANGUAGE);
+  });
+
+  it('has one desktop header row with the demo call to action, the language switcher and sign-in, and a working mobile menu', async () => {
     await renderPage(locale);
     const header = document.querySelector('header') as HTMLElement;
     const nav = within(header).getAllByRole('navigation', { name: c.nav.label })[0] as HTMLElement;
@@ -82,14 +83,18 @@ describe.each(['en', 'fr'] as const)('commercial page (%s)', (locale) => {
     ).toEqual([...NAV[locale]]);
     for (const link of within(nav).getAllByRole('link')) {
       expect(link.getAttribute('href')).toMatch(
-        /^\/#(product|solutions|payroll|services|partners|security|pilot)$/u,
+        /^\/#(product|solutions|payroll|services|partners|security)$/u,
       );
     }
-    const demo = within(header).getAllByRole('link', { name: c.cta.demo })[0] as HTMLAnchorElement;
+    const row = header.querySelector('.commercial-header__row') as HTMLElement;
+    const demo = within(row).getByRole<HTMLAnchorElement>('link', { name: c.cta.demo });
     expect(demo.getAttribute('href')).toBe(
       `mailto:contact@dival.ai?subject=${encodeURIComponent(c.cta.demoSubject)}`,
     );
-    expect(within(header).getAllByRole('button', { name: c.nav.signIn }).length).toBeGreaterThan(0);
+    expect(within(row).getByRole('button', { name: c.nav.signIn })).toBeInTheDocument();
+    expect(
+      within(row).getByRole('button', { name: locale === 'fr' ? 'Français' : 'English' }),
+    ).toBeInTheDocument();
 
     const user = userEvent.setup();
     const toggle = within(header).getByRole('button', { name: c.nav.menu });
@@ -103,37 +108,21 @@ describe.each(['en', 'fr'] as const)('commercial page (%s)', (locale) => {
     expect(toggle).toHaveFocus();
   });
 
-  it('labels every capability with its customer status, never the engineering code', async () => {
-    const { container } = await renderPage(locale);
-    const badges = container.querySelectorAll<HTMLElement>('[data-capability-badge]');
-    expect(badges.length).toBeGreaterThan(40);
-    for (const badge of badges) {
-      const id = badge.dataset.capabilityBadge as string;
-      const status = badge.dataset.status as (typeof STATUSES)[number];
-      expect(CAPABILITY_IDS).toContain(id);
-      expect(status).toBe(STATUS_OF.get(id));
-      expect(badge).toHaveTextContent(c.status[status]);
-    }
-    expect(container.textContent).not.toMatch(
-      /PILOT_AVAILABLE|CONFIGURATION_REQUIRED|PARTNER_REQUIRED|(?<![A-Za-zÀ-ÿ])PLANNED/u,
-    );
-    // The four labels are the architect's, and differ from each other.
-    expect(new Set(STATUSES.map((status) => c.status[status])).size).toBe(4);
-  });
-
-  it('places every truth-file capability on the page and no capability outside it', async () => {
+  it('maps every public claim to a truth record and never renders a planned-only capability', async () => {
     const { container } = await renderPage(locale);
     const placed = new Set(
-      [
-        ...container.querySelectorAll<HTMLElement>('[data-capability], [data-capability-badge]'),
-      ].map((node) => (node.dataset.capability ?? node.dataset.capabilityBadge) as string),
+      [...container.querySelectorAll<HTMLElement>('[data-capability]')].map(
+        (node) => node.dataset.capability as string,
+      ),
     );
-    for (const id of placed) expect(CAPABILITY_IDS, `unknown capability ${id}`).toContain(id);
-    for (const id of CAPABILITY_IDS)
-      expect(placed.has(id), `${id} is missing from the page`).toBe(true);
+    expect(placed.size).toBeGreaterThan(20);
+    for (const id of placed) {
+      expect(CAPABILITY_IDS.has(id), `unknown capability ${id}`).toBe(true);
+      expect(isPublicCapability(id), `${id} is not public`).toBe(true);
+    }
   });
 
-  it('shows the seven pillars, each with an outcome and a link to its section', async () => {
+  it('shows the seven platform cards, each with an outcome and a link to its section', async () => {
     const { container } = await renderPage(locale);
     const pillars = container.querySelectorAll<HTMLElement>('[data-pillar]');
     expect(pillars).toHaveLength(7);
@@ -145,7 +134,40 @@ describe.each(['en', 'fr'] as const)('commercial page (%s)', (locale) => {
     }
   });
 
-  it('states the payroll limitation, the lending disclaimer and the partner disclaimer exactly', async () => {
+  it('shows the trust strip without a certification claim', async () => {
+    await renderPage(locale);
+    const strip = screen.getByRole('region', { name: c.trust.label });
+    expect(within(strip).getAllByRole('listitem')).toHaveLength(5);
+    for (const key of ['languages', 'access', 'mfa', 'traceable', 'selfService'] as const)
+      expect(strip).toHaveTextContent(c.trust[key]);
+    expect(strip.textContent).not.toMatch(/certif|ISO|SOC|conforme|compliant/iu);
+  });
+
+  it('shows the founder-approved team image with bilingual alt text, responsive formats and the early-access invitation directly beneath', async () => {
+    await renderPage(locale);
+    const story = screen.getByTestId('commercial-story');
+    const figure = within(story).getByTestId('commercial-team-image');
+    const img = figure.querySelector('img') as HTMLImageElement;
+    expect(img).toHaveAttribute('alt', c.story.imageAlt);
+    expect(img.getAttribute('src')).toMatch(/team-human-centered-hr-\d+\.jpg$/u);
+    expect(Number(img.getAttribute('width'))).toBe(1586);
+    expect(Number(img.getAttribute('height'))).toBe(992);
+    expect([...figure.querySelectorAll('source')].map((node) => node.getAttribute('type'))).toEqual(
+      ['image/avif', 'image/webp'],
+    );
+    expect(figure.querySelector('figcaption')).toBeNull();
+    const invite = within(story).getByTestId('commercial-invite');
+    expect(figure.compareDocumentPosition(invite) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(invite).toHaveTextContent(
+      locale === 'en'
+        ? 'Be among the first organizations to experience DivalHR.'
+        : 'Faites partie des premières organisations à découvrir DivalHR.',
+    );
+    expect(within(invite).getByRole('link', { name: c.cta.demo })).toBeInTheDocument();
+    expect(story.textContent).not.toMatch(/testimonial|témoignage|customer|client/iu);
+  });
+
+  it('states the payroll limitation, the lending disclaimer and the partner disclaimer', async () => {
     await renderPage(locale);
     expect(screen.getByTestId('commercial-payroll-disclosure')).toHaveTextContent(
       c.payroll.disclosure,
@@ -161,22 +183,9 @@ describe.each(['en', 'fr'] as const)('commercial page (%s)', (locale) => {
     expect(screen.getByTestId('commercial-partner-disclaimer')).toHaveTextContent(
       c.partners.disclaimer,
     );
-    const wellness = screen.getByTestId('commercial-wellness');
-    expect(
-      within(wellness).getAllByText(source.statuses.PARTNER_REQUIRED[locale]).length,
-    ).toBeGreaterThan(0);
-    for (const key of [
-      'notLender',
-      'noGuarantee',
-      'noHidden',
-      'privateChoices',
-      'availability',
-    ] as const) {
-      expect(wellness).toHaveTextContent(c.wellness.statements[key]);
-    }
   });
 
-  it('routes the partner call to action to the existing application and lists the seven-step path', async () => {
+  it('routes the partner call to action to the existing application and lists the partner path', async () => {
     await renderPage(locale);
     const cta = screen.getByTestId('commercial-partner-cta');
     expect(cta).toHaveAttribute('href', '/partners/apply');
@@ -192,60 +201,39 @@ describe.each(['en', 'fr'] as const)('commercial page (%s)', (locale) => {
     for (const claim of CLAIMS) expect(text, `forbidden claim ${claim}`).not.toMatch(claim);
     expect(text).not.toMatch(SYNTHETIC);
     expect(text).not.toMatch(/\d[\d\s,.]*\s?(%|\+)/u);
-    const groups = container.querySelectorAll<HTMLElement>('[data-integration-group]');
-    expect([...groups].map((group) => group.dataset.integrationGroup)).toEqual([
-      'available',
-      'designed',
-      'partner',
-      'planned',
-    ]);
-    const partnerGroup = container.querySelector(
-      '[data-integration-group="partner"]',
-    ) as HTMLElement;
-    for (const brand of within(partnerGroup).getAllByTestId('commercial-integration-brand')) {
-      expect(brand.getAttribute('data-capability')).toBe('real-payment-delivery');
+    for (const brand of container.querySelectorAll(
+      '[data-testid="commercial-integration-brand"]',
+    )) {
+      expect(CAPABILITY_IDS.has(brand.getAttribute('data-capability') as string)).toBe(true);
     }
-    expect(
-      within(partnerGroup).getByText(source.statuses.PARTNER_REQUIRED[locale]),
-    ).toBeInTheDocument();
     for (const logo of container.querySelectorAll('.commercial-integration__logo')) {
       expect(logo).toHaveAttribute('alt', '');
     }
-    expect(text).toContain(c.integrations.logoNote);
   });
 
-  it('describes the mobile web experience and the planned native apps accurately', async () => {
+  it('describes the mobile web experience accurately', async () => {
     await renderPage(locale);
-    const mobile = screen.getByTestId('commercial-mobile');
-    expect(mobile).toHaveTextContent(c.mobile.body);
-    expect(c.mobile.body).toContain(
-      locale === 'en'
-        ? 'Native mobile applications are planned.'
-        : 'Les applications mobiles natives sont prévues.',
-    );
+    expect(screen.getByTestId('commercial-gallery')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/native|natives?\b/iu);
   });
 
   it('keeps the security copy free of certification badges and compliance claims', async () => {
     await renderPage(locale);
     const security = screen.getByTestId('commercial-security');
     expect(security).toHaveTextContent(c.security.intro);
-    expect(security.querySelectorAll('li[data-capability]')).toHaveLength(9);
+    expect(security.querySelectorAll('li[data-capability]').length).toBeGreaterThanOrEqual(6);
     expect(security.querySelector('img')).toBeNull();
   });
 
-  it('explains the pilot, with demo and pilot calls to action that open the business contact only', async () => {
+  it('ends with the final call to action and opens the business contact only, with no form', async () => {
     await renderPage(locale);
-    const pilot = screen.getByTestId('commercial-pilot');
-    expect(pilot.querySelectorAll('ol li')).toHaveLength(6);
-    expect(pilot).toHaveTextContent(c.pilot.contactNote);
-    const links = within(pilot).getAllByRole('link');
-    expect(links).toHaveLength(2);
-    for (const link of links)
-      expect(link.getAttribute('href')).toMatch(/^mailto:contact@dival\.ai\?subject=/u);
+    expect(screen.getByRole('heading', { level: 2, name: c.finalCta.title })).toBeInTheDocument();
     expect(document.querySelector('main form, main input, main textarea')).toBeNull();
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('main a[href^="mailto:"]'))
+      expect(link.getAttribute('href')).toMatch(/^mailto:contact@dival\.ai\?subject=/u);
   });
 
-  it('has a footer without a dead link, with the pilot-document note and one language switcher on the page', async () => {
+  it('has a complete footer without a dead link, one language switcher in the header and no social row until profiles are verified', async () => {
     await renderPage(locale);
     const footer = document.querySelector('footer') as HTMLElement;
     const hrefs = within(footer)
@@ -253,25 +241,30 @@ describe.each(['en', 'fr'] as const)('commercial page (%s)', (locale) => {
       .map((link) => link.getAttribute('href'));
     expect(hrefs).toEqual([
       '/#product',
-      '/#pilot',
-      '/partners/apply',
+      '/#solutions',
+      '/#payroll',
+      '/#services',
+      '/#partners',
       '/#security',
+      `mailto:contact@dival.ai?subject=${encodeURIComponent(c.cta.demoSubject)}`,
+      'mailto:contact@dival.ai',
+      '/partners/apply',
       '/legal/privacy',
       '/legal/terms',
-      'mailto:contact@dival.ai',
+      '/legal/accessibility',
     ]);
+    expect(within(footer).getByText(c.footer.tagline)).toBeInTheDocument();
+    expect(within(footer).getByText(c.footer.copyright)).toBeInTheDocument();
     expect(within(footer).getByRole('button', { name: c.nav.signIn })).toBeInTheDocument();
-    // The e2e sign-in helper and the existing specs click exactly one language button and one
-    // sign-in button inside <main> on the anonymous page.
+    expect(within(footer).getByRole('button', { name: c.footer.backToTop })).toBeInTheDocument();
+    expect(footer.querySelector('[data-testid="commercial-social"]')).toBeNull();
+    expect(footer.textContent).not.toMatch(INTERNAL_LANGUAGE);
+    // The e2e sign-in helper and the existing specs click exactly one plain language button.
     expect(
       screen.getAllByRole('button', {
         name: locale === 'fr' ? /^Français$/u : /^English$/u,
       }),
     ).toHaveLength(1);
-    expect(
-      within(screen.getByRole('main')).getAllByRole('button', { name: c.nav.signIn }),
-    ).toHaveLength(1);
-    expect(footer).toHaveTextContent(c.footer.legalNote);
   });
 
   it('sets localized metadata, canonical URL and truthful structured data', async () => {
@@ -332,91 +325,18 @@ describe('language switch', () => {
   });
 });
 
-describe.each(['en', 'fr'] as const)('pilot legal pages (%s)', (locale) => {
-  it.each(['privacy', 'terms'] as const)(
-    '%s is a labelled pilot document with a way back',
+describe.each(['en', 'fr'] as const)('legal pages (%s)', (locale) => {
+  it.each(['privacy', 'terms', 'accessibility'] as const)(
+    '%s opens with a heading and a way back',
     async (kind) => {
       await renderApp(`/legal/${kind}`, locale);
       const c = resources[locale].common.commercial;
       expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
         c.legal[kind].title,
       );
-      expect(screen.getByTestId('commercial-legal-notice')).toHaveTextContent(c.legal.pilotNotice);
       expect(screen.getByRole('link', { name: c.legal.back })).toHaveAttribute('href', '/');
     },
   );
-});
-
-describe('product reel', () => {
-  it('lasts between 25 and 40 seconds, has captions and a transcript of every scene, in both languages', async () => {
-    expect(REEL_SECONDS).toBeGreaterThanOrEqual(25);
-    expect(REEL_SECONDS).toBeLessThanOrEqual(40);
-    for (const locale of ['en', 'fr'] as const) {
-      await initI18n(locale);
-      const { unmount } = render(<ProductReel />);
-      const c = resources[locale].common.commercial.media.reel;
-      expect(screen.getByRole('button', { name: c.play })).toHaveAttribute('aria-pressed', 'false');
-      expect(screen.getByText(c.transcriptToggle)).toBeInTheDocument();
-      expect(document.querySelectorAll('.commercial-transcript li')).toHaveLength(6);
-      expect(screen.getByTestId('commercial-reel-stage')).toHaveTextContent(c.scenes.brand);
-      unmount();
-    }
-  });
-
-  it('does not start by itself when the visitor prefers reduced motion, and the control still works', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query.includes('reduce'),
-      media: query,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }));
-    const observe = vi.fn();
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        observe = observe;
-        disconnect() {}
-      },
-    );
-    await initI18n('en');
-    render(<ProductReel />);
-    expect(observe).not.toHaveBeenCalled();
-    expect(screen.getByTestId('commercial-reel')).toHaveAttribute('data-playing', 'false');
-    const user = userEvent.setup();
-    await user.click(
-      screen.getByRole('button', { name: resources.en.common.commercial.media.reel.play }),
-    );
-    expect(screen.getByTestId('commercial-reel')).toHaveAttribute('data-playing', 'true');
-    await user.click(
-      screen.getByRole('button', { name: resources.en.common.commercial.media.reel.pause }),
-    );
-    expect(screen.getByTestId('commercial-reel')).toHaveAttribute('data-playing', 'false');
-  });
-
-  it('advances one scene every few seconds while playing and pauses on demand', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      await initI18n('en');
-      render(<ProductReel />);
-      const c = resources.en.common.commercial.media.reel;
-      act(() => {
-        screen.getByRole('button', { name: c.play }).click();
-      });
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(SCENE_SECONDS * 1000);
-      });
-      expect(screen.getByTestId('commercial-reel-stage')).toHaveTextContent(c.scenes.home);
-      act(() => {
-        screen.getByRole('button', { name: c.pause }).click();
-      });
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(SCENE_SECONDS * 3000);
-      });
-      expect(screen.getByTestId('commercial-reel-stage')).toHaveTextContent(c.scenes.home);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
 });
 
 describe('metadata helpers', () => {

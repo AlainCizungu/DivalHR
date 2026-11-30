@@ -18,7 +18,7 @@ hours in a staffed exercise**) are internal engineering targets that a restore d
 
 | Name                       | Role                                                                                                   |
 | -------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `https://divalhr.com`      | Commercial site: `/`, `/legal/privacy`, `/legal/terms` and static assets only; everything else 308 to the app |
+| `https://divalhr.com`      | Commercial site: `/`, `/legal/privacy`, `/legal/terms`, `/legal/accessibility` and static assets only; everything else 308 to the app |
 | `https://www.divalhr.com`  | Redirects (301, at the load balancer) to `https://divalhr.com`                                          |
 | `https://app.divalhr.com`  | The application, with `/api`, `/identity`, `/ai` and the auth routes beneath it                         |
 | `hr-dev.dival.ai`          | Unchanged, synthetic-only test environment. Production never uses, names or depends on it.              |

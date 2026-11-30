@@ -204,6 +204,7 @@ describe('navigation and route registry consistency', () => {
         '/partners/apply',
         '/legal/privacy',
         '/legal/terms',
+        '/legal/accessibility',
         '/auth/callback',
       ].sort(),
     );

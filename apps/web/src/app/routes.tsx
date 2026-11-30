@@ -796,5 +796,10 @@ export const ROUTES: AppRoute[] = [
   // LAUNCH-004: pilot documents, shown in the commercial frame to anonymous visitors.
   { path: '/legal/privacy', element: <LegalPage kind="privacy" />, anonymousFrame: 'landing' },
   { path: '/legal/terms', element: <LegalPage kind="terms" />, anonymousFrame: 'landing' },
+  {
+    path: '/legal/accessibility',
+    element: <LegalPage kind="accessibility" />,
+    anonymousFrame: 'landing',
+  },
   { path: '/auth/callback', element: <CallbackPage />, frame: 'public' },
 ];

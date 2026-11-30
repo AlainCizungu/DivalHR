@@ -3,16 +3,17 @@ import { Link } from 'react-router';
 import { Icon } from '../../ui/Icon';
 
 /**
- * LAUNCH-004 (Issue #228): the privacy notice and terms of the controlled pilot, labelled as pilot
- * documents pending final counsel review. They exist so that no footer link is dead; they make no
- * legal claim and create no contract.
+ * LAUNCH-004 (Issue #228): the privacy notice and terms, labelled as documents pending final counsel
+ * review; LAUNCH-004B (Issue #240) adds the accessibility statement. They exist so that no footer
+ * link is dead; they make no legal claim and create no contract. The truthful legal limitations stay.
  */
 const ITEMS = {
   privacy: ['collect', 'email', 'product', 'partners'],
   terms: ['status', 'scope', 'labels', 'partners', 'advice'],
+  accessibility: ['design', 'testing', 'feedback'],
 } as const;
 
-export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
+export function LegalPage({ kind }: { kind: 'privacy' | 'terms' | 'accessibility' }) {
   const { t } = useTranslation();
   return (
     <section
@@ -22,10 +23,12 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
       <div className="commercial-container commercial-legal__body">
         <h1 id="commercial-legal-title">{t(`commercial.legal.${kind}.title`)}</h1>
         <p className="commercial-lead">{t(`commercial.legal.${kind}.intro`)}</p>
-        <p className="commercial-disclosure" data-testid="commercial-legal-notice">
-          <Icon name="info" />
-          {t('commercial.legal.pilotNotice')}
-        </p>
+        {kind !== 'accessibility' && (
+          <p className="commercial-disclosure" data-testid="commercial-legal-notice">
+            <Icon name="info" />
+            {t('commercial.legal.pilotNotice')}
+          </p>
+        )}
         <ul className="commercial-statements">
           {ITEMS[kind].map((key) => (
             <li key={key}>

@@ -10,7 +10,7 @@ import { expect, test } from '@playwright/test';
 
 const WIDTHS = [320, 390, 640, 1440] as const;
 const LANGUAGES = [
-  { code: 'en', button: 'English', link: 'Apply as a partner' },
+  { code: 'en', button: 'English', link: 'Apply to become a partner' },
   { code: 'fr', button: 'Français', link: 'Devenir partenaire' },
 ] as const;
 

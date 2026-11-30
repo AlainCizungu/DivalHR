@@ -44,7 +44,12 @@ export function appUrl(path: string, current: string = window.location.origin): 
 }
 
 /** The only paths served on the public commercial origin (everything else belongs to the application). */
-export const PUBLIC_ORIGIN_PATHS = ['/', '/legal/privacy', '/legal/terms'] as const;
+export const PUBLIC_ORIGIN_PATHS = [
+  '/',
+  '/legal/privacy',
+  '/legal/terms',
+  '/legal/accessibility',
+] as const;
 
 /**
  * Where a visit to the public origin must go instead: any path that is not a commercial page leaves

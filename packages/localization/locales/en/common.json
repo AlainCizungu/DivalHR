@@ -7721,11 +7721,11 @@
   },
   "commercial": {
     "meta": {
-      "title": "DivalHR | Bilingual workforce and operations platform for African organizations",
-      "description": "DivalHR brings people, time, payroll preparation and employee services into one secure bilingual platform built for African organizations. Controlled pilot: request a demo.",
+      "title": "DivalHR | Bilingual HR, payroll preparation and workforce operations for African organizations",
+      "description": "DivalHR brings employee records, leave, attendance, payroll preparation and employee services into one secure bilingual platform built for African organizations. Request a demo.",
       "ogTitle": "DivalHR: run your people operations with clarity",
-      "ogDescription": "A secure bilingual workforce and operations platform for African organizations, now in controlled pilot.",
-      "ogImageAlt": "DivalHR administrator operations home with the controlled-pilot badge",
+      "ogDescription": "A secure bilingual workforce and operations platform for African organizations. See DivalHR in action.",
+      "ogImageAlt": "A diverse team of African professionals smiling and collaborating around a laptop in a bright modern office, beside the DivalHR name",
       "htmlLabel": "DivalHR commercial website"
     },
     "nav": {
@@ -7735,56 +7735,36 @@
       "solutions": "Solutions",
       "payroll": "Payroll",
       "services": "Employee services",
-      "partners": "Partner network",
+      "partners": "Partners",
       "security": "Security",
-      "pilot": "Pilot program",
       "signIn": "Sign in"
     },
     "cta": {
       "demo": "Request a demo",
-      "pilot": "Join the pilot",
-      "partner": "Apply as a partner",
+      "explore": "Explore the platform",
+      "talk": "Talk to us",
+      "partner": "Apply to become a partner",
       "demoSubject": "DivalHR demonstration request",
-      "pilotSubject": "DivalHR controlled pilot request",
+      "talkSubject": "DivalHR enquiry",
       "learnMore": "See details"
     },
-    "badge": {
-      "pilot": "Controlled pilot"
-    },
     "hero": {
-      "positioning": "DivalHR is the bilingual workforce and operations platform built for African organizations—bringing people, time, payroll preparation and employee services into one secure experience.",
       "title": "Run your people operations with clarity—from employee records to payroll preparation.",
       "body": "One secure bilingual platform for employee administration, leave, schedules, attendance, timesheets, payroll workflows and employee services—built for the realities of African organizations.",
-      "badgeNote": "Controlled pilot for organizations that configure the platform with us.",
-      "screenshotAlt": "DivalHR organization administration home: quick actions to import employees, review leave requests, open timesheets and export approved time, a contracts panel and the navigation menu. Test environment, synthetic data."
+      "screenshotAlt": "DivalHR administrator workspace with quick actions to import employees, review leave requests, open timesheets and export approved time, above a contracts panel, shown beside the employee view on a phone."
     },
     "trust": {
       "label": "Platform foundations",
-      "languages": "English and French",
-      "isolation": "Multi-organization security",
-      "mfa": "Privileged MFA",
-      "selfService": "Employee self-service",
-      "referrals": "Privacy-governed partner referrals",
-      "realities": "Designed for African operating realities"
-    },
-    "status": {
-      "PILOT_AVAILABLE": "Available in the pilot",
-      "CONFIGURATION_REQUIRED": "Available after configuration",
-      "PARTNER_REQUIRED": "Requires an approved partner",
-      "PLANNED": "Planned",
-      "legendTitle": "What the labels mean",
-      "legend": {
-        "PILOT_AVAILABLE": "Built, deployed and accepted on our test environment; demonstrated with synthetic data and subject to the controlled-pilot terms.",
-        "CONFIGURATION_REQUIRED": "Built, but needs your configuration, reviewed rules or an approved operational setup before use.",
-        "PARTNER_REQUIRED": "The workflow exists; a real bank, operator, lender, insurer or telecom provider must be contracted, approved and activated.",
-        "PLANNED": "Roadmap direction only. Not available for pilot use."
-      }
+      "languages": "Bilingual: French and English",
+      "access": "Secure role-based access",
+      "mfa": "MFA for privileged roles",
+      "traceable": "Traceable history",
+      "selfService": "Employee self-service"
     },
     "platform": {
-      "kicker": "Product",
-      "title": "One operating platform for your workforce",
-      "intro": "Seven connected areas, each labelled with exactly what you can use today.",
-      "capabilitiesLabel": "Capabilities",
+      "kicker": "The platform",
+      "title": "One platform for the whole employee journey",
+      "intro": "Seven connected areas that replace scattered files and manual follow-ups.",
       "pillars": {
         "people": {
           "title": "People and organization",
@@ -7795,57 +7775,63 @@
           "outcome": "Fewer spreadsheets and phone calls when plans change."
         },
         "attendance-time": {
-          "title": "Attendance and timesheets",
+          "title": "Attendance and time",
           "outcome": "Approved time you can rely on, even where connectivity is intermittent."
         },
         "payroll": {
-          "title": "Payroll preparation and payslips",
+          "title": "Payroll",
           "outcome": "Payroll inputs that are reviewed, versioned and traceable."
         },
         "payments-accounting": {
-          "title": "Payments and accounting preparation",
+          "title": "Payments and accounting",
           "outcome": "Controlled preparation of payment files and accounting-ready journals."
         },
         "employee-services": {
-          "title": "Employee services and approved partners",
+          "title": "Employee services",
           "outcome": "Employee choices stay with the employee, under privacy governance."
         },
         "intelligence": {
-          "title": "Operational intelligence and automation",
+          "title": "Operational intelligence",
           "outcome": "Clear daily visibility and signed notifications to your own systems."
         }
+      },
+      "notes": {
+        "payroll": "Statutory rules and payslips are activated with your organization’s own reviewed rules.",
+        "payments-accounting": "DivalHR prepares the files; execution runs through your own approved providers.",
+        "employee-services": "Partner products are offered only through approved partners and your own activation.",
+        "intelligence": "WhatsApp notifications use your organization’s own WhatsApp Business account."
       }
     },
     "outcomes": {
       "kicker": "Solutions",
-      "title": "What employers gain",
+      "title": "What your organization gains",
       "items": {
         "spreadsheets": {
           "title": "Fewer spreadsheets and manual handoffs",
           "description": "Records, requests and approvals live in one place instead of scattered files."
         },
         "selfService": {
-          "title": "One place for routine work",
+          "title": "Self-service for your people",
           "description": "Employees handle leave, attendance, tasks and expenses without asking an administrator."
         },
         "payrollInputs": {
-          "title": "An auditable source of payroll inputs",
-          "description": "Approved time and compensation history feed payroll preparation."
+          "title": "Monthly payroll, prepared with confidence",
+          "description": "Approved time and compensation history feed a reviewable payroll preparation."
         },
         "traceable": {
           "title": "Approvals and changes you can trace",
           "description": "Sensitive changes keep a visible history of who did what and when."
         },
         "distributed": {
-          "title": "Support for distributed teams",
-          "description": "Offline attendance synchronizes when the connection returns."
+          "title": "Built for distributed operations",
+          "description": "Several sites, shifts and connectivity conditions, with offline attendance that synchronizes when the connection returns."
         },
         "partners": {
-          "title": "Employee services through controlled partners",
-          "description": "Approved partners can be offered to employees under consent and privacy rules."
+          "title": "Connect approved partners",
+          "description": "Offer employees products from approved partners, under consent and privacy rules."
         }
       },
-      "sectorsTitle": "Built for many kinds of organization",
+      "sectorsTitle": "Designed for many kinds of organization",
       "sectors": {
         "healthcare": "Healthcare",
         "education": "Education",
@@ -7855,6 +7841,38 @@
         "multisite": "Growing multi-site businesses"
       },
       "sectorsNote": "These are the kinds of organizations the platform is designed to serve. No industry-specific certification is claimed."
+    },
+    "story": {
+      "kicker": "Built for people",
+      "title": "Human-centered HR for modern African workplaces",
+      "body": "Good HR starts with people who can see their schedule, ask for leave and trust their records—and with managers who can act quickly. DivalHR is designed around both.",
+      "imageAlt": "Illustrative image: a diverse team of African professionals — two seated, two standing — smiling and collaborating around a laptop, a tablet and a phone in a bright modern office with a city skyline behind them.",
+      "inviteTitle": "Be among the first organizations to experience DivalHR.",
+      "inviteBody": "See the platform, talk through your needs and help shape a strong fit for your workforce."
+    },
+    "media": {
+      "galleryTitle": "See the workspace",
+      "galleryIntro": "Screens from the DivalHR application, shown with sample data. Employee names and numbers in the directory are placeholders. DivalHR works in any modern phone browser.",
+      "desktop": "Desktop",
+      "mobile": "Phone",
+      "shots": {
+        "admin-home": {
+          "title": "Administrator home",
+          "alt": "DivalHR organization administration home with quick actions to import employees, review leave requests, open timesheets and export approved time, a contracts panel and the navigation menu."
+        },
+        "directory": {
+          "title": "Employee directory",
+          "alt": "DivalHR employee directory: a table of employee numbers, names and employment status, with the navigation menu on the left. Employee numbers and names are placeholders."
+        },
+        "payroll": {
+          "title": "Payroll preparation",
+          "alt": "DivalHR payroll preparation: a notice that payroll inputs only are generated and that no gross pay, deductions, tax, net pay or payment is calculated, above a form to choose a legal entity and a period."
+        },
+        "employee-mobile": {
+          "title": "Employee on a phone",
+          "alt": "DivalHR employee home at phone width: the My space title, then cards for My schedule and My leave with Open links."
+        }
+      }
     },
     "payroll": {
       "kicker": "Payroll",
@@ -7875,7 +7893,7 @@
     "wellness": {
       "kicker": "Employee financial wellness",
       "title": "A responsible model for salary advances",
-      "intro": "This is the long-term model. Real availability depends on approved partners and country rules.",
+      "intro": "How it works when your organization activates an approved partner product. Real availability depends on approved partners and country rules.",
       "steps": {
         "activate": {
           "title": "An employer activates an approved product",
@@ -7908,9 +7926,9 @@
       "disclosure": "Available only through approved partners and customer-specific activation. DivalHR does not itself make credit decisions, lend money, issue insurance or guarantee approval."
     },
     "partners": {
-      "kicker": "Partner network",
-      "title": "A controlled network of regulated partners",
-      "intro": "We are building a controlled partner network so employees can eventually reach products from regulated providers, with consent, privacy review and employer activation.",
+      "kicker": "Partners",
+      "title": "A controlled network of approved partners",
+      "intro": "Employees can reach products from regulated providers, with consent, privacy review and employer activation. Each partner is reviewed before any product is offered.",
       "typesTitle": "Who can apply",
       "types": {
         "banks": "Banks",
@@ -7928,37 +7946,32 @@
         "scope": "Product and operating-scope definition",
         "review": "Security and privacy review",
         "activate": "Contract and technical activation",
-        "limited": "Limited pilot",
-        "broader": "Broader availability after evidence"
+        "limited": "Limited launch with an employer",
+        "broader": "Broader availability once evidence supports it"
       },
       "disclaimer": "Application or approval does not create a technical connection, commercial endorsement or right to access employee data.",
-      "statusNote": "Today the partner network is a controlled application and review process. No real partner is technically connected.",
-      "cta": "Apply as a partner"
+      "cta": "Apply to become a partner"
     },
     "integrations": {
       "kicker": "Integrations",
-      "title": "Integrations, described by what exists",
+      "title": "Connect DivalHR to how you already work",
       "intro": "A logo shows product compatibility or ecosystem context only. It does not mean a commercial partnership or endorsement.",
       "groups": {
-        "available": "Available connector",
-        "designed": "Designed to connect",
-        "partner": "Partner-dependent",
-        "planned": "Planned"
+        "available": "Notifications and events",
+        "designed": "Accounting preparation",
+        "partner": "Payment channels through approved partners"
       },
       "entries": {
         "webhooks": "Signed webhooks",
         "whatsapp": "WhatsApp Business",
         "journal": "Accounting-ready journal file (CSV)",
         "banks": "Bank transfers",
-        "mobileMoney": "Mobile-money operators",
-        "accounting": "Accounting and enterprise software",
-        "sso": "Single sign-on with your identity provider"
+        "mobileMoney": "Mobile-money operators"
       },
-      "logoNote": "Trademarks belong to their respective owners. Marks are shown from official sources; where permitted use is not established, the official name is shown instead.",
-      "brandsLabel": "Ecosystem context"
+      "logoNote": "Trademarks belong to their respective owners. Marks are shown from official sources; where permitted use is not established, the official name is shown instead."
     },
     "security": {
-      "kicker": "Security",
+      "kicker": "Security and privacy",
       "title": "Security and privacy in plain language",
       "intro": "Security and privacy controls are built into the platform. Country-specific legal configuration and customer policies still require review before activation.",
       "items": {
@@ -7967,7 +7980,7 @@
           "description": "Each organization’s data is kept separate from every other organization’s."
         },
         "mfa": {
-          "title": "Privileged MFA",
+          "title": "Multi-factor authentication for privileged roles",
           "description": "Privileged roles must use multi-factor authentication."
         },
         "scoped": {
@@ -7991,115 +8004,54 @@
           "description": "Employees can request access to their partner-referral data."
         },
         "retention": {
-          "title": "Retention policy governance",
+          "title": "Retention governance",
           "description": "Retention rules need counsel review before activation; nothing is deleted automatically."
-        },
-        "backups": {
-          "title": "Backups and recovery",
-          "description": "Procedures are being built and rehearsed in the pilot environment."
         }
       }
     },
     "ai": {
-      "kicker": "Dival AI and automation",
-      "title": "Grounded summaries today, guided assistance next",
-      "nowTitle": "Available today",
-      "now": "A daily operational briefing that summarizes your own data and shows its sources, plus signed webhooks and controlled notifications. This is not a general autonomous HR assistant.",
-      "futureTitle": "Planned direction",
-      "future": {
-        "guided": "Guided operational assistance",
-        "exceptions": "Exception explanations",
-        "policy": "Policy-aware support",
-        "recommendations": "Workflow recommendations",
-        "selfService": "Employee self-service assistance"
-      }
-    },
-    "mobile": {
-      "kicker": "Mobile",
-      "title": "Works on the phone in your pocket",
-      "body": "Mobile-ready web experience today. Native mobile applications are planned."
-    },
-    "pilot": {
-      "kicker": "Pilot program",
-      "title": "Join the controlled pilot",
-      "intro": "The pilot is for organizations willing to configure DivalHR with us, step by step.",
-      "forTitle": "Who the pilot is for",
-      "for": {
-        "collaborative": "Organizations willing to configure the system collaboratively",
-        "synthetic": "Validation with synthetic data before any real data",
-        "bounded": "A bounded initial employee population",
-        "scope": "An agreed operating scope",
-        "admins": "Named administrators",
-        "feedback": "Feedback and acceptance sessions"
-      },
-      "nextTitle": "What happens next",
-      "next": {
-        "discovery": "Discovery call",
-        "readiness": "Scope and readiness review",
-        "plan": "Configuration plan",
-        "rehearsal": "Synthetic-data rehearsal",
-        "onboarding": "Controlled customer onboarding",
-        "acceptance": "Pilot acceptance"
-      },
-      "contactNote": "Requests open an e-mail to contact@dival.ai. This website does not collect or store your details."
+      "kicker": "Dival AI",
+      "title": "A daily briefing grounded in your own data",
+      "now": "A daily operational briefing that summarizes your own data and shows its sources, plus signed webhooks and controlled notifications. This is not a general autonomous HR assistant."
     },
     "finalCta": {
-      "title": "Build a stronger operating foundation for your workforce.",
-      "body": "Tell us about your organization and we will show you the platform with synthetic data."
+      "title": "See DivalHR in action",
+      "body": "Tell us about your organization and we will show you how DivalHR fits your workforce."
     },
     "footer": {
       "label": "Footer",
+      "tagline": "Workforce technology for Africa.",
+      "copyright": "© 2026 DivalHR · A Dival AI company",
+      "explore": "Explore",
+      "company": "Get in touch",
+      "legalTitle": "Legal and language",
       "product": "Product",
-      "pilot": "Pilot program",
-      "partnerApplication": "Partner application",
+      "solutions": "Solutions",
+      "payroll": "Payroll",
+      "services": "Employee services",
+      "partners": "Partners",
       "security": "Security",
+      "demo": "Request a demo",
+      "contact": "Contact",
+      "partnerApplication": "Partner application",
+      "signIn": "Sign in",
       "privacy": "Privacy",
       "terms": "Terms",
-      "contact": "Contact",
-      "signIn": "Sign in",
-      "legalNote": "Privacy and terms are pilot documents pending final counsel review.",
-      "tagline": "Workforce technology for Africa.",
-      "copyright": "© 2026 DivalHR · A Dival AI company"
+      "accessibility": "Accessibility",
+      "language": "Language",
+      "languageName": "Switch language to {{name}}",
+      "follow": "Follow DivalHR",
+      "backToTop": "Back to top"
     },
-    "media": {
-      "galleryTitle": "The real product, with synthetic data",
-      "galleryIntro": "Screens captured from the deployed application in a test environment, with synthetic data. In the employee directory, employee numbers and names are replaced by placeholders.",
-      "desktop": "Desktop",
-      "mobile": "Mobile width",
-      "shots": {
-        "admin-home": {
-          "title": "Administrator home",
-          "alt": "DivalHR organization administration home with quick actions to import employees, review leave requests, open timesheets and export approved time, a contracts panel and the navigation menu."
-        },
-        "directory": {
-          "title": "Employee directory",
-          "alt": "DivalHR employee directory: a table of employee numbers, names and employment status, with the navigation menu on the left. Employee numbers and names are placeholders."
-        },
-        "payroll": {
-          "title": "Payroll preparation",
-          "alt": "DivalHR payroll preparation: a notice that payroll inputs only are generated and that no gross pay, deductions, tax, net pay or payment is calculated, above a form to choose a legal entity and a period."
-        },
-        "employee-mobile": {
-          "title": "Employee on a phone",
-          "alt": "DivalHR employee home at phone width: the My space title, then cards for My schedule and My leave with Open links, under a test environment banner."
-        }
-      },
-      "reel": {
-        "title": "Product reel",
-        "play": "Play the product reel",
-        "pause": "Pause the product reel",
-        "poster": "Product reel poster showing the DivalHR administrator home.",
-        "transcriptTitle": "Transcript",
-        "transcriptToggle": "Show the transcript",
-        "mutedNote": "Silent, muted by default.",
-        "scenes": {
-          "brand": "DivalHR: bilingual workforce and operations for African organizations.",
-          "home": "An administrator sees quick actions and contracts needing attention at a glance.",
-          "directory": "The employee directory lists every employee with their employment status.",
-          "payroll": "Payroll preparation produces payroll inputs only: no gross pay, tax or payment is calculated.",
-          "employee": "Employees reach their schedule and leave from their phone.",
-          "cta": "Controlled pilot. Request a demo."
-        }
+    "social": {
+      "label": "DivalHR on social networks",
+      "external": "{{network}} (opens in a new tab)",
+      "networks": {
+        "linkedin": "LinkedIn",
+        "x": "X",
+        "facebook": "Facebook",
+        "instagram": "Instagram",
+        "youtube": "YouTube"
       }
     },
     "legal": {
@@ -8121,9 +8073,18 @@
         "items": {
           "status": "DivalHR is offered as a controlled pilot. It is not offered to everyone yet and carries no production certification.",
           "scope": "Pilot scope, data and responsibilities are agreed in writing with each pilot customer.",
-          "labels": "Capability labels on this website describe what is available today. Planned items are roadmap direction, not commitments.",
+          "labels": "Statements on this website describe what the platform offers and where its limits lie. Items that are not described here are not offered.",
           "partners": "Application or approval of a partner does not create a technical connection, commercial endorsement or right to access employee data.",
           "advice": "This website is a commercial presentation, not legal, financial or payroll advice."
+        }
+      },
+      "accessibility": {
+        "title": "Accessibility",
+        "intro": "How this public website approaches accessibility.",
+        "items": {
+          "design": "We design this website to work with a keyboard, a screen reader, text zoom to 200% and reduced-motion settings, in English and French.",
+          "testing": "We check pages with automated accessibility tests and keyboard review. This is a design goal, not a certificate of conformance.",
+          "feedback": "If something on this site is hard to use, write to contact@dival.ai and tell us the page and the difficulty. We will reply and work on a fix."
         }
       }
     }

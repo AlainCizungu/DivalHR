@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon } from '../../ui/Icon';
 import manifest from './media.json';
 import { langOf, type Lang } from './truth';
 
 /**
- * LAUNCH-004 (Issue #228): real-product screenshots and the silent product reel. Screens come from
- * `media.json`, which docs/COMMERCIAL-SCREENSHOT-MANIFEST.md documents: route, locale, viewport,
- * release SHA and synthetic fixture for each capture. Nothing here is a mock-up, and nothing loads
- * until it is near the viewport.
+ * LAUNCH-004 (Issue #228) and LAUNCH-004B (Issue #240): real-product screenshots and the team
+ * image. Screens come from `media.json`, which docs/COMMERCIAL-SCREENSHOT-MANIFEST.md documents:
+ * route, locale, viewport, release SHA and fixture for each capture. Nothing here is a mock-up, and
+ * nothing below the first screen loads until it is near the viewport. Public derivatives are
+ * cropped below the application header so no environment label is part of any image.
  */
 export const SHOT_ORDER = ['admin-home', 'directory', 'payroll', 'employee-mobile'] as const;
 export type ShotId = (typeof SHOT_ORDER)[number];
@@ -20,7 +19,7 @@ export interface Shot {
   viewport: Viewport;
   width: number;
   height: number;
-  /** Public path without width suffix or extension, e.g. /commercial/en-admin-home-desktop */
+  /** Public path without width suffix or extension, e.g. /commercial/product-en-admin-home-desktop */
   base: string;
   widths: number[];
 }
@@ -34,8 +33,40 @@ export function shotFor(id: ShotId, lang: Lang, viewport?: Viewport): Shot | und
   );
 }
 
-function srcSet(shot: Shot, extension: string): string {
-  return shot.widths.map((width) => `${shot.base}-${width}.${extension} ${width}w`).join(', ');
+function srcSet(base: string, widths: readonly number[], extension: string): string {
+  return widths.map((width) => `${base}-${width}.${extension} ${width}w`).join(', ');
+}
+
+interface PictureProps {
+  base: string;
+  widths: readonly number[];
+  width: number;
+  height: number;
+  alt: string;
+  sizes: string;
+  priority?: boolean;
+}
+
+/** AVIF and WebP sources over a JPEG fallback, with intrinsic dimensions so nothing shifts. */
+function ResponsivePicture({ base, widths, width, height, alt, sizes, priority }: PictureProps) {
+  const largest = Math.max(...widths);
+  return (
+    <picture>
+      <source type="image/avif" srcSet={srcSet(base, widths, 'avif')} sizes={sizes} />
+      <source type="image/webp" srcSet={srcSet(base, widths, 'webp')} sizes={sizes} />
+      <img
+        src={`${base}-${largest}.jpg`}
+        srcSet={srcSet(base, widths, 'jpg')}
+        sizes={sizes}
+        width={width}
+        height={height}
+        alt={alt}
+        loading={priority ? 'eager' : 'lazy'}
+        decoding="async"
+        {...(priority ? { fetchPriority: 'high' as const } : {})}
+      />
+    </picture>
+  );
 }
 
 export function ShotPicture({
@@ -49,39 +80,61 @@ export function ShotPicture({
   sizes: string;
   priority?: boolean;
 }) {
-  const largest = Math.max(...shot.widths);
   return (
-    <picture>
-      <source type="image/avif" srcSet={srcSet(shot, 'avif')} sizes={sizes} />
-      <source type="image/webp" srcSet={srcSet(shot, 'webp')} sizes={sizes} />
-      <img
-        src={`${shot.base}-${largest}.jpg`}
-        srcSet={srcSet(shot, 'jpg')}
-        sizes={sizes}
-        width={shot.width}
-        height={shot.height}
-        alt={alt}
-        loading={priority ? 'eager' : 'lazy'}
-        decoding="async"
-        {...(priority ? { fetchPriority: 'high' as const } : {})}
-      />
-    </picture>
+    <ResponsivePicture
+      base={shot.base}
+      widths={shot.widths}
+      width={shot.width}
+      height={shot.height}
+      alt={alt}
+      sizes={sizes}
+      priority={priority}
+    />
   );
 }
 
+/** The hero composition: the administrator workspace beside the employee view on a phone. */
 export function HeroShot() {
   const { t, i18n } = useTranslation();
-  const shot = shotFor('admin-home', langOf(i18n.resolvedLanguage), 'desktop');
-  if (!shot) return null;
+  const lang = langOf(i18n.resolvedLanguage);
+  const desktop = shotFor('admin-home', lang, 'desktop');
+  const phone = shotFor('employee-mobile', lang, 'mobile');
+  if (!desktop) return null;
   return (
     <figure className="commercial-hero__shot" data-testid="commercial-hero-shot">
-      <ShotPicture
-        shot={shot}
-        alt={t('commercial.hero.screenshotAlt')}
-        sizes="(min-width: 960px) 52vw, 92vw"
-        priority
-      />
+      <div className="commercial-hero__screen">
+        <ShotPicture
+          shot={desktop}
+          alt={t('commercial.hero.screenshotAlt')}
+          sizes="(min-width: 960px) 52vw, 92vw"
+          priority
+        />
+      </div>
+      {phone && (
+        <div className="commercial-hero__phone" aria-hidden="true">
+          <ShotPicture shot={phone} alt="" sizes="(min-width: 960px) 14vw, 30vw" />
+        </div>
+      )}
     </figure>
+  );
+}
+
+/** The founder-approved team image: an illustration, never presented as a customer or a testimonial. */
+export const TEAM_IMAGE = {
+  base: '/commercial/team-human-centered-hr',
+  widths: [640, 960, 1280, 1586],
+  width: 1586,
+  height: 992,
+} as const;
+
+export function TeamPicture() {
+  const { t } = useTranslation();
+  return (
+    <ResponsivePicture
+      {...TEAM_IMAGE}
+      alt={t('commercial.story.imageAlt')}
+      sizes="(min-width: 960px) 1100px, 92vw"
+    />
   );
 }
 
@@ -92,13 +145,15 @@ export function Gallery() {
   if (shots.length === 0) return null;
   return (
     <section
-      className="commercial-section commercial-section--alt"
+      className="commercial-section commercial-gallery-band"
       aria-labelledby="commercial-gallery-title"
       data-testid="commercial-gallery"
     >
       <div className="commercial-container">
         <h2 id="commercial-gallery-title">{t('commercial.media.galleryTitle')}</h2>
-        <p className="commercial-lead">{t('commercial.media.galleryIntro')}</p>
+        <p className="commercial-lead" data-capability="mobile-web">
+          {t('commercial.media.galleryIntro')}
+        </p>
         <ul className="commercial-gallery">
           {shots.map((shot) => (
             <li key={`${shot.id}-${shot.viewport}`} data-viewport={shot.viewport}>
@@ -120,124 +175,6 @@ export function Gallery() {
             </li>
           ))}
         </ul>
-      </div>
-    </section>
-  );
-}
-
-const SCENES = [
-  { id: 'brand', shot: undefined },
-  { id: 'home', shot: 'admin-home' },
-  { id: 'directory', shot: 'directory' },
-  { id: 'payroll', shot: 'payroll' },
-  { id: 'employee', shot: 'employee-mobile' },
-  { id: 'cta', shot: undefined },
-] as const satisfies readonly { id: string; shot: ShotId | undefined }[];
-
-export const SCENE_SECONDS = 5;
-export const REEL_SECONDS = SCENES.length * SCENE_SECONDS;
-
-function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    : false;
-}
-
-/**
- * The silent product reel: the real captures in sequence with captions, muted by definition (it has
- * no audio), started only when it scrolls into view and never when the visitor prefers reduced
- * motion. A visible control pauses it and a transcript lists every scene.
- */
-export function ProductReel() {
-  const { t, i18n } = useTranslation();
-  const lang = langOf(i18n.resolvedLanguage);
-  const reduced = useRef(prefersReducedMotion());
-  const [playing, setPlaying] = useState(false);
-  const [index, setIndex] = useState(0);
-  const root = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const node = root.current;
-    if (reduced.current || !node || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        setPlaying(true);
-        observer.disconnect();
-      }
-    });
-    observer.observe(node);
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!playing) return;
-    const timer = window.setInterval(() => {
-      setIndex((current) => (current + 1) % SCENES.length);
-    }, SCENE_SECONDS * 1000);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, [playing]);
-
-  const scene = SCENES[index] ?? SCENES[0];
-  const shot = scene.shot
-    ? shotFor(scene.shot, lang, scene.shot === 'employee-mobile' ? 'mobile' : 'desktop')
-    : undefined;
-  const caption = t(`commercial.media.reel.scenes.${scene.id}`);
-
-  return (
-    <section
-      ref={root}
-      className="commercial-section"
-      aria-labelledby="commercial-reel-title"
-      data-testid="commercial-reel"
-      data-playing={playing}
-    >
-      <div className="commercial-container commercial-reel">
-        <div>
-          <h2 id="commercial-reel-title">{t('commercial.media.reel.title')}</h2>
-          <p className="commercial-lead">{t('commercial.media.reel.mutedNote')}</p>
-          <button
-            type="button"
-            className="button button--secondary"
-            aria-pressed={playing}
-            onClick={() => {
-              setPlaying((value) => !value);
-            }}
-          >
-            <Icon name={playing ? 'close' : 'spark'} />
-            {playing ? t('commercial.media.reel.pause') : t('commercial.media.reel.play')}
-          </button>
-          <details className="commercial-transcript">
-            <summary>{t('commercial.media.reel.transcriptToggle')}</summary>
-            <h3>{t('commercial.media.reel.transcriptTitle')}</h3>
-            <ol>
-              {SCENES.map(({ id }) => (
-                <li key={id}>{t(`commercial.media.reel.scenes.${id}`)}</li>
-              ))}
-            </ol>
-          </details>
-        </div>
-        <figure
-          className="commercial-reel__stage"
-          data-scene={scene.id}
-          data-testid="commercial-reel-stage"
-        >
-          {shot ? (
-            <ShotPicture
-              shot={shot}
-              alt={t(`commercial.media.shots.${scene.shot ?? 'admin-home'}.alt`)}
-              sizes="(min-width: 960px) 44vw, 92vw"
-            />
-          ) : (
-            <div className="commercial-reel__slide" aria-hidden="true">
-              <span className="commercial-badge-pill">{t('commercial.badge.pilot')}</span>
-            </div>
-          )}
-          <figcaption>{caption}</figcaption>
-        </figure>
       </div>
     </section>
   );

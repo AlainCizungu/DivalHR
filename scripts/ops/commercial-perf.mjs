@@ -51,7 +51,11 @@ const configSizes = (() => {
 const publicFiles = files(join(DIST, 'commercial'));
 const hero = (lang, extension) =>
   [640, 960, 1440].map((width) => {
-    const path = join(DIST, 'commercial', `${lang}-admin-home-desktop-${width}.${extension}`);
+    const path = join(
+      DIST,
+      'commercial',
+      `product-${lang}-admin-home-desktop-${width}.${extension}`,
+    );
     return { file: relative(DIST, path), bytes: statSync(path).size };
   });
 const heroPick = hero('en', 'avif').find((item) => item.file.includes('-960.'));
