@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """OPS-PROD-003 (Issue #243, Stages 1 and 2): the saved-plan and exact-plan-apply workflow of the production stack.
 
-  tfplan.py plan  --commit SHA --tfvars FILE --approval REF [--tfvars-sha256 SHA] [--backend-config FILE]
-  tfplan.py apply --commit SHA --tfvars FILE --approval REF --run DIR
+  tfplan.py plan  --commit SHA --tfvars FILE --approval REF --ami-evidence DIR [--tfvars-sha256 SHA] [--backend-config FILE]
+  tfplan.py apply --commit SHA --tfvars FILE --approval REF --run DIR --ami-evidence DIR [--backend-config FILE]
                   --plan-sha256 SHA --cost-sha256 SHA --tfvars-sha256 SHA
 
 `plan` (needs the plan approval) saves a Terraform plan against the remote state and writes redacted
 evidence: the resource inventory, the Terraform and provider versions, the plan checksum, the cost projection
 and the verdict. It never applies. `apply` (needs a SEPARATE approval of that saved plan and its cost estimate)
 applies exactly that file, once, and nothing else.
+
+Order (R244-1): state bootstrap -> verified host image (ami_stage.py) -> THIS plan. `plan` refuses without a fully verified,
+fully cleaned image run and while any image run is BLOCKED. The plan is also bound to the backend config checksum, the
+remote-state identity (as a hash) and the state lineage and serial observed at plan time (R244-3); `apply` re-checks all
+of them read-only BEFORE it consumes its approval.
 
 Stop conditions, enforced here and never overridable by a flag:
   - the checkout is not the approved, merged, clean commit; the tfvars file differs from the approved checksum;
@@ -35,6 +40,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ami_stage  # noqa: E402
 import planlib  # noqa: E402
 import provlib as lib  # noqa: E402
 
@@ -43,7 +49,7 @@ EVIDENCE = lib.REPO / "tfplan-evidence"
 LEDGER = EVIDENCE / "approvals"
 DEFAULT_BACKEND = lib.REPO / "tfstate-evidence/backend/production.s3.tfbackend"
 TOOLS = [
-    "ops/production/tfplan.py", "ops/production/planlib.py", "ops/production/provlib.py",
+    "ops/production/tfplan.py", "ops/production/planlib.py", "ops/production/provlib.py", "ops/production/ami_stage.py",
     "ops/production/expected-resource-types.txt", "infrastructure/production/terraform/.terraform.lock.hcl",
 ]
 LAUNCH_LOCK = "/divalhr/production/launch-lock"
@@ -81,6 +87,41 @@ def check_inputs(text: str) -> list[str]:
     if re.search(r"^\s*name_prefix\s*=", text, re.MULTILINE):
         problems.append("name_prefix is not an operator input of this story")
     return problems
+
+
+BACKEND_KEYS = ("bucket", "key", "region", "dynamodb_table")
+
+
+def backend_binding(text: str) -> dict:
+    """R244-3: the backend file checksum and a hash of the remote-state identity. Identifiers never enter postable evidence."""
+    values = [quoted(text, k) or "" for k in BACKEND_KEYS]
+    if not all(values):
+        lib.stop("the backend config lacks bucket, key, region or dynamodb_table")
+    if quoted(text, "region") != lib.REGION:
+        lib.stop(f"the backend region must equal {lib.REGION}")
+    return {"backend_sha256": lib.sha256_text(text), "state_identity_sha256": lib.sha256_text("|".join(values))}
+
+
+def state_head(raw: str) -> dict:
+    """The lineage (as a hash) and serial of the remote state, from `terraform state pull`. Empty means no state yet."""
+    if not raw.strip():
+        return {"lineage_sha256": lib.sha256_text("no-state"), "serial": 0}
+    state = json.loads(raw)
+    return {"lineage_sha256": lib.sha256_text(str(state.get("lineage", ""))), "serial": int(state.get("serial", 0))}
+
+
+def binding_problems(approved: dict, current: dict) -> list[str]:
+    """What differs between the reviewed plan's backend and starting state and the world now. Empty means it still matches."""
+    fields = (("backend_sha256", "the backend configuration"), ("state_identity_sha256", "the remote state identity"),
+              ("lineage_sha256", "the state lineage"), ("serial", "the state serial"))
+    return [f"{label} differs from the reviewed plan" for key, label in fields if approved.get(key) != current.get(key)]
+
+
+def initialized_identity(work: Path) -> str:
+    """The identity the working directory was actually initialized against (.terraform/terraform.tfstate)."""
+    data = json.loads((work / ".terraform" / "terraform.tfstate").read_text())
+    config = data.get("backend", {}).get("config", {})
+    return lib.sha256_text("|".join(str(config.get(k) or "") for k in BACKEND_KEYS))
 
 
 def terraform_env() -> dict:
@@ -125,6 +166,12 @@ def cmd_plan(args: argparse.Namespace) -> int:
     if not backend.is_file():
         lib.stop("no backend config: run tfstate.py backend-config after the state bootstrap")
     tree = lib.require_clean_checkout(args.commit)
+    ami_id, ami_result = ami_stage.verified_ami(Path(args.ami_evidence).resolve())
+    if quoted(tfvars.read_text(), "ami_id") != ami_id:
+        lib.stop("ami_id in the tfvars is not the verified, cleaned image of the AMI evidence")
+    ami_bind = {"ami_run": ami_result["run"], "ami_evidence_sha256": lib.sha256_file(Path(args.ami_evidence).resolve() / "evidence" / "image.md")}
+    backend_text = backend.read_text()
+    backend_bind = backend_binding(backend_text)
     aws = lib.Aws(lib.REGION, READ)
     aws.identity()
     run = lib.now_utc()
@@ -137,6 +184,11 @@ def cmd_plan(args: argparse.Namespace) -> int:
     shutil.copy(tfvars, private / "plan.tfvars")
     tf(["init", "-input=false", "-lockfile=readonly", f"-backend-config={backend}"], work, log)
     ver = versions(work, log)
+    if initialized_identity(work) != backend_bind["state_identity_sha256"]:
+        lib.stop("the initialized backend differs from the backend config file")
+    head = state_head(tf(["state", "pull"], work, log))
+    (private / "start-state.json").write_text(json.dumps(head))
+    os.chmod(private / "start-state.json", 0o600)
     plan_path = private / "plan.tfplan"
     tf(["plan", "-input=false", "-lock=true", "-lock-timeout=60s", f"-var-file={private / 'plan.tfvars'}", f"-out={plan_path}"], work, log)
     plan_json = json.loads(tf(["show", "-json", str(plan_path)], work, log))
@@ -153,6 +205,9 @@ def cmd_plan(args: argparse.Namespace) -> int:
     inventory_md = "\n".join([
         "# Plan inventory (addresses only; no identifiers)",
         f"commit {args.commit}", f"tree {tree}", f"tfvars sha256 {tfvars_sha}", f"saved plan sha256 {plan_sha}",
+        f"backend config sha256 {backend_bind['backend_sha256']}", f"state identity sha256 {backend_bind['state_identity_sha256']}",
+        f"state lineage sha256 {head['lineage_sha256']}", f"state serial at plan {head['serial']}",
+        f"image run {ami_bind['ami_run']} (evidence sha256 {ami_bind['ami_evidence_sha256']})",
         f"terraform {ver['terraform']}", *[f"provider {name} {value}" for name, value in sorted(ver["providers"].items())],
         "", summary, "", "| Resource type | Count |", "| --- | ---: |",
         *[f"| {kind} | {count} |" for kind, count in inv["types"].items()],
@@ -164,6 +219,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
         "commit": args.commit, "tree": tree, "tfvars_sha256": tfvars_sha, "plan_sha256": plan_sha,
         "cost_sha256": lib.sha256_text(cost_md), "terraform": ver["terraform"], "providers": ver["providers"],
         "tools": lib.tool_checksums(TOOLS), "verdict": verdict,
+        **backend_bind, **head, **ami_bind,
     }
     lib.write_evidence(base / "evidence", {
         "inventory.md": inventory_md, "cost.md": cost_md,
@@ -214,6 +270,10 @@ def cmd_apply(args: argparse.Namespace) -> int:
     work, log = private / "work", private / "terraform.log"
     if not work.is_dir():
         lib.stop("the plan working directory is missing")
+    # R244-1: the verified, cleaned image of the plan is still the verified image.
+    ami_id, ami_result = ami_stage.verified_ami(Path(args.ami_evidence).resolve())
+    if ami_result["run"] != binding.get("ami_run") or lib.sha256_file(Path(args.ami_evidence).resolve() / "evidence" / "image.md") != binding.get("ami_evidence_sha256"):
+        lib.stop("the image evidence differs from the reviewed plan")
     ver = versions(work, log)
     if ver["terraform"] != binding["terraform"] or ver["providers"] != binding["providers"]:
         lib.stop("the Terraform or provider versions differ from the plan")
@@ -221,6 +281,17 @@ def cmd_apply(args: argparse.Namespace) -> int:
     outcome = planlib.evaluate(plan_json, first_provisioning=True)
     if outcome["violations"]:
         lib.stop("the saved plan no longer satisfies the stop conditions: " + "; ".join(outcome["violations"]))
+    # R244-3: read-only pre-apply check of the backend binding and the CURRENT state lineage and serial. Any difference
+    # refuses here, before the single-use apply approval is consumed. Terraform's own stale-plan check still applies.
+    backend_file = Path(args.backend_config or DEFAULT_BACKEND)
+    if not backend_file.is_file():
+        lib.stop("no backend config")
+    current = {**backend_binding(backend_file.read_text()), **state_head(tf(["state", "pull"], work, log))}
+    mismatches = binding_problems(binding, current)
+    if initialized_identity(work) != binding.get("state_identity_sha256"):
+        mismatches.append("the initialized backend differs from the reviewed plan")
+    if mismatches:
+        lib.stop("; ".join(mismatches) + "; a changed backend or state needs a new plan and approval")
     lib.consume_approval(LEDGER, "tfplan-apply", args.approval, {"commit": args.commit, "tree": tree, "plan_sha256": plan_sha, "cost_sha256": args.cost_sha256})
     try:
         tf(["apply", "-input=false", "-lock=true", "-lock-timeout=60s", str(private / "plan.tfplan")], work, log)
@@ -260,6 +331,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--approval", required=True)
     parser.add_argument("--tfvars-sha256")
     parser.add_argument("--backend-config")
+    parser.add_argument("--ami-evidence", required=True, help="the verified image run directory (ami-evidence/<run>)")
     parser.add_argument("--run")
     parser.add_argument("--plan-sha256")
     parser.add_argument("--cost-sha256")

@@ -1,7 +1,9 @@
-# OPS-PROD-003 (Issue #243): the reproducible, hardened production host image (DEFINITION ONLY).
-# Building it is a separate, approved host-preparation step (docs/OPS-PRODUCTION-PROVISIONING.md); this file is
-# only validated in CI (packer fmt, packer validate -syntax-only). The build uses Session Manager: no inbound SSH,
-# no key pair, no public IP. The base image and every installed artefact are pinned and checksum-verified.
+# OPS-PROD-003 (Issue #243): the reproducible, hardened production host image definition.
+# It is built by ops/production/ami_stage.py on its own temporary, isolated build substrate BEFORE the production plan;
+# nothing here depends on the production stack. Packer uses Session Manager only: the builder has no public IP and no
+# inbound rule. The SSH communicator needs a key, so Packer generates an EPHEMERAL, builder-only key pair with an exact
+# name derived from the run id (R244-2); it is never attached to a production instance and the stage fails if any build
+# key pair remains afterwards. Every artefact is pinned and uploaded from the operator's checksum-verified download.
 packer {
   required_version = ">= 1.11.0"
 
@@ -19,7 +21,7 @@ variable "region" {
 }
 
 variable "base_ami_id" {
-  description = "The reviewed, pinned base image (Ubuntu 24.04 LTS, amd64). Never a moving tag or a latest lookup."
+  description = "The explicitly approved base image (Ubuntu 24.04 LTS, amd64). Never a moving tag or a latest lookup."
   type        = string
 
   validation {
@@ -29,22 +31,17 @@ variable "base_ami_id" {
 }
 
 variable "build_subnet_id" {
-  description = "A private subnet with the Systems Manager endpoints; the builder has no public IP."
+  description = "The private subnet of the temporary build substrate."
   type        = string
 }
 
 variable "build_security_group_id" {
-  description = "A security group with no inbound rules."
+  description = "The builder security group of the temporary build substrate (no inbound rule)."
   type        = string
 }
 
 variable "instance_profile" {
-  description = "Instance profile with only the managed Session Manager core policy."
-  type        = string
-}
-
-variable "kms_key_id" {
-  description = "The environment KMS key: the image snapshots are encrypted with it."
+  description = "The temporary build instance profile (Session Manager agent actions only)."
   type        = string
 }
 
@@ -58,8 +55,33 @@ variable "source_commit" {
   }
 }
 
+variable "source_tree" {
+  description = "The tree of the approved commit."
+  type        = string
+}
+
+variable "tools_sha256" {
+  description = "Digest of the build tooling checksums."
+  type        = string
+}
+
 variable "image_version" {
   type = string
+}
+
+variable "run_id" {
+  description = "The build run identifier; every temporary resource carries it."
+  type        = string
+}
+
+variable "temporary_key_pair_name" {
+  description = "The exact name of the Packer-generated ephemeral key pair."
+  type        = string
+}
+
+variable "artifacts_dir" {
+  description = "Local directory of checksum-verified pinned artefacts."
+  type        = string
 }
 
 source "amazon-ebs" "production_host" {
@@ -72,11 +94,12 @@ source "amazon-ebs" "production_host" {
   associate_public_ip_address = false
   ami_name                    = "divalhr-prod-host-${var.image_version}"
   encrypt_boot                = true
-  kms_key_id                  = var.kms_key_id
   ssh_interface               = "session_manager"
   communicator                = "ssh"
   ssh_username                = "ubuntu"
+  temporary_key_pair_name     = var.temporary_key_pair_name
   temporary_key_pair_type     = "ed25519"
+  ssh_clear_authorized_keys   = true
 
   metadata_options {
     http_tokens                 = "required"
@@ -89,25 +112,45 @@ source "amazon-ebs" "production_host" {
     volume_size           = 30
     volume_type           = "gp3"
     encrypted             = true
-    kms_key_id            = var.kms_key_id
     delete_on_termination = true
   }
 
-  tags = {
-    Name        = "divalhr-prod-host-${var.image_version}"
+  run_tags = {
+    BuildRun    = var.run_id
     Project     = "divalhr"
-    Environment = "production"
-    SourceSha   = var.source_commit
-    BaseAmi     = var.base_ami_id
+    Environment = "production-build"
+  }
+  run_volume_tags = {
+    BuildRun = var.run_id
+  }
+  tags = {
+    Name         = "divalhr-prod-host-${var.image_version}"
+    Project      = "divalhr"
+    Environment  = "production"
+    SourceCommit = var.source_commit
+    SourceTree   = var.source_tree
+    ToolsSha256  = var.tools_sha256
+    BaseAmi      = var.base_ami_id
   }
   snapshot_tags = {
-    Project     = "divalhr"
-    Environment = "production"
+    Project      = "divalhr"
+    Environment  = "production"
+    SourceCommit = var.source_commit
   }
 }
 
 build {
   sources = ["source.amazon-ebs.production_host"]
+
+  provisioner "shell" {
+    execute_command = "sudo -n bash '{{ .Path }}'"
+    inline          = ["install -d -m 0755 /tmp/artifacts"]
+  }
+
+  provisioner "file" {
+    source      = "${var.artifacts_dir}/"
+    destination = "/tmp/artifacts"
+  }
 
   provisioner "file" {
     source      = "provision-manifest.env"
@@ -126,7 +169,7 @@ build {
 
   provisioner "shell" {
     execute_command = "sudo -n bash '{{ .Path }}'"
-    inline          = ["bash /tmp/provision.sh /tmp/provision-manifest.env"]
+    inline          = ["bash /tmp/provision.sh /tmp/provision-manifest.env /tmp/artifacts"]
   }
 
   provisioner "shell" {
@@ -138,6 +181,6 @@ build {
   provisioner "shell" {
     execute_command   = "sudo -n bash '{{ .Path }}'"
     expect_disconnect = true
-    inline            = ["systemctl disable --now ssh.socket ssh.service 2>/dev/null || true", "apt-get purge -y openssh-server", "rm -f /tmp/provision.sh /tmp/harden.sh /tmp/provision-manifest.env"]
+    inline            = ["systemctl disable --now ssh.socket ssh.service 2>/dev/null || true", "apt-get purge -y openssh-server || true", "rm -rf /tmp/provision.sh /tmp/harden.sh /tmp/provision-manifest.env /tmp/artifacts"]
   }
 }

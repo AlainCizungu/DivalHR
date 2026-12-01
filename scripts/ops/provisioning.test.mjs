@@ -295,24 +295,26 @@ test('the AMI definition has no SSH, no key pair, no public IP, IMDSv2 and encry
   const provision = read('infrastructure/production/ami/provision.sh');
   assert.match(provision, /sha256sum -c/);
   assert.match(provision, /24/);
-  assert.match(read('infrastructure/production/ami/harden.sh'), /PermitRootLogin no/);
+  assert.match(read('infrastructure/production/ami/harden.sh'), /passwd -l root/);
   const verify = read('infrastructure/production/ami/verify-ami.sh');
   for (const need of ['no SSH server', 'Session Manager', 'AWS CLI v2', 'CloudWatch', 'Node.js'])
     assert.match(verify, new RegExp(need));
 });
 
-test('the image build is gated: approval, approved commit, clean paths, pinned manifest, one use', () => {
-  const build = read('ops/production/ami-build.sh');
+test('the image build is gated: approval, approved commit, clean paths, pinned manifest, state bootstrap, one use', () => {
+  const build = read('ops/production/ami_stage.py');
   for (const need of [
-    'APPROVAL',
-    'COMMIT',
-    'merge-base --is-ancestor',
-    'REPLACE_ME',
-    'PKR_VAR_FILE',
-    'already used',
+    'consume_approval',
+    'require_clean_checkout',
+    'manifest_problems',
+    'BACKEND.is_file()',
+    'base_image_findings',
+    'BLOCKED',
   ]) {
     assert.ok(build.includes(need), need);
   }
+  const wrapper = read('ops/production/ami-build.sh');
+  assert.doesNotMatch(wrapper, /packer build/, 'the shell wrapper only validates; it cannot build');
 });
 
 test('the runbook states the stage separation and the launch lock', () => {
