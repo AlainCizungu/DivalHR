@@ -4,6 +4,10 @@
 terraform {
   required_version = ">= 1.9.0"
 
+  # OPS-PROD-003: partial configuration. The bucket, key, region, lock table and KMS key are supplied by a
+  # local, untracked -backend-config file written by ops/production/tfstate.py; nothing identifying is committed.
+  backend "s3" {}
+
   required_providers {
     aws = {
       source  = "hashicorp/aws"

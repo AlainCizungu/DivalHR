@@ -31,3 +31,12 @@ test-results/
 
 # OPS-PROD-001: read-only preflight evidence is operator-local, never committed
 preflight-evidence/
+
+# OPS-PROD-003: local provisioning artefacts (never committed)
+*.tfbackend
+tfstate-evidence/
+tfplan-evidence/
+smtp-evidence/
+infra-evidence/
+ami-evidence/
+*.tfplan

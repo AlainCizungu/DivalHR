@@ -156,3 +156,20 @@ variable "services" {
   type        = list(string)
   default     = ["web", "core-api", "ai-service", "keycloak"]
 }
+
+variable "monthly_budget_usd" {
+  description = "Monthly cost budget in USD. The architect's ceiling for the projected baseline (Issue #243)."
+  type        = number
+  default     = 289
+
+  validation {
+    condition     = var.monthly_budget_usd > 0 && var.monthly_budget_usd <= 289
+    error_message = "The monthly budget may not exceed the approved ceiling of 289 USD without a new architecture decision."
+  }
+}
+
+variable "budget_filter_by_tag" {
+  description = "Restrict the budget to the Environment=production cost-allocation tag (needs the tag activated in Billing)."
+  type        = bool
+  default     = false
+}
