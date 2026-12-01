@@ -16,6 +16,7 @@ on:
       - 'scripts/ops/dns-email.test.mjs'
       - 'scripts/ops/provisioning.test.mjs'
       - 'scripts/ops/image-stage.test.mjs'
+      - 'scripts/ops/pin-artifacts.test.mjs'
       - 'docs/OPS-PRODUCTION-PROVISIONING.md'
       - 'docs/OPS-PRODUCTION-DNS-EMAIL.md'
       - 'apps/web/e2e/production/**'
@@ -87,4 +88,4 @@ jobs:
           shellcheck --version
           shellcheck -x -P SCRIPTDIR -S warning ops/production/*.sh infrastructure/production/ami/*.sh
       - name: production policy suite and verification-record gate
-        run: node --test scripts/ops/production-policy.test.mjs scripts/ops/evidence.test.mjs scripts/ops/preflight.test.mjs scripts/ops/dns-email.test.mjs scripts/ops/provisioning.test.mjs scripts/ops/image-stage.test.mjs
+        run: node --test scripts/ops/production-policy.test.mjs scripts/ops/evidence.test.mjs scripts/ops/preflight.test.mjs scripts/ops/dns-email.test.mjs scripts/ops/provisioning.test.mjs scripts/ops/image-stage.test.mjs scripts/ops/pin-artifacts.test.mjs

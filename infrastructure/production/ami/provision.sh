@@ -16,20 +16,20 @@ need() { # NAME FILE SHA256 : the uploaded file must match its pinned checksum
 }
 
 export DEBIAN_FRONTEND=noninteractive
-need node "$NODE_FILE" "$NODE_SHA256"
-need awscli "$AWSCLI_FILE" "$AWSCLI_SHA256"
-need cwagent "$CWAGENT_FILE" "$CWAGENT_SHA256"
-need docker "$DOCKER_FILE" "$DOCKER_SHA256"
-need compose "$COMPOSE_FILE" "$COMPOSE_SHA256"
-need debs "$DEBS_FILE" "$DEBS_SHA256"
+# Every manifest entry that was uploaded must match its pinned checksum before anything is installed.
+names="$(sed -n 's/^\([A-Z0-9_]*\)_URL=.*/\1/p' "$manifest")"
+[[ -n "$names" ]] || { echo "STOP: the manifest pins nothing" >&2; exit 2; }
+for n in $names; do
+  file_var="${n}_FILE"
+  sha_var="${n}_SHA256"
+  need "$n" "${!file_var}" "${!sha_var}"
+done
 
-# Baseline tools (git, python3, curl, openssl): installed from the pinned local bundle only when the base image lacks them.
+# Baseline tools (git, python3, curl, openssl): the pinned package files are installed only when the base image lacks a tool.
 for tool in git python3 curl openssl; do
   if ! command -v "$tool" >/dev/null; then
-    work="$(mktemp -d)"
-    tar -xf "$artifacts/$DEBS_FILE" -C "$work"
-    dpkg -i "$work"/*.deb
-    rm -rf "$work"
+    compgen -G "$artifacts/deb-*.deb" >/dev/null || { echo "STOP: $tool is missing and no pinned package was uploaded" >&2; exit 2; }
+    dpkg -i "$artifacts"/deb-*.deb
     break
   fi
 done

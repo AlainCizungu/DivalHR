@@ -261,8 +261,8 @@ print(json.dumps({"ok": a.manifest_problems(pinned), "un": a.manifest_problems(u
   assert.deepEqual(out.base, []);
   assert.ok(out.other.length > 0 && out.arm.length > 0);
   assert.ok(
-    read('infrastructure/production/ami/provision-manifest.env').includes('REPLACE_ME'),
-    'the committed manifest is unpinned, so no build can start',
+    !read('infrastructure/production/ami/provision-manifest.env').includes('REPLACE_ME'),
+    'the committed manifest is fully pinned',
   );
 });
 
