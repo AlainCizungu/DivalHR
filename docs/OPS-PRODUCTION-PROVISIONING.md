@@ -78,6 +78,22 @@ production instance, its private half never enters evidence, and the production 
 tool verifies no key pair named like a build key pair exists, after success and after failure; one that remains fails the
 stage and blocks the plan. The image carries no SSH server, no host keys and no authorized keys.
 
+### Artefact pins
+
+`infrastructure/production/ami/provision-manifest.env` pins every artefact of the image: Node.js, AWS CLI v2, the CloudWatch agent,
+Docker Engine (static), Docker Compose and the Ubuntu packages that provide git for a base image that lacks it. Each entry has an exact
+version, an official versioned https URL and a SHA-256; no URL is a moving "latest". `ops/production/pin_artifacts.py` proposes the
+manifest from the vendors' own sources on a machine with internet access and prints a provenance table:
+
+- **Vendor-confirmed:** Node.js (the Node.js project's `SHASUMS256.txt`), Docker Compose (its published `.sha256`) and the Ubuntu packages
+  (the checksums of the signed Ubuntu snapshot `Packages` index for one timestamp).
+- **First-use:** AWS CLI, the CloudWatch agent and the Docker static tarball publish no checksum file, so their hashes are measurements
+  that a reviewer repeats on a second machine before approving the pins.
+
+The stage downloads and verifies the artefacts on the operator's machine, and the builder verifies every uploaded file again. Updating a pin
+is a reviewed change. The Ubuntu package files are installed only when the base image lacks git, python3, curl or openssl, and the image
+verification proves the result.
+
 ## 5. Stage 1: plan approval
 
 `tfplan.py plan --ami-evidence ami-evidence/<run>` validates the operator inputs (the `ami_id` must be the verified image),

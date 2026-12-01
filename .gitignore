@@ -40,3 +40,6 @@ smtp-evidence/
 infra-evidence/
 ami-evidence/
 *.tfplan
+
+.pin-artifacts-work/
+.pins-proposed.env
