@@ -14,6 +14,8 @@ on:
       - 'scripts/ops/evidence.test.mjs'
       - 'scripts/ops/preflight.test.mjs'
       - 'scripts/ops/dns-email.test.mjs'
+      - 'scripts/ops/provisioning.test.mjs'
+      - 'docs/OPS-PRODUCTION-PROVISIONING.md'
       - 'docs/OPS-PRODUCTION-DNS-EMAIL.md'
       - 'apps/web/e2e/production/**'
       - 'apps/web/playwright.production.config.ts'
@@ -59,9 +61,29 @@ jobs:
         run: |
           terraform init -backend=false -input=false -lockfile=readonly
           terraform validate
+      - name: Python tooling compiles
+        run: python3 -m py_compile ops/production/*.py
+      - name: Install the pinned Packer (checksum verified against the release's SHA256SUMS)
+        env:
+          PACKER_VERSION: 1.11.2
+        run: |
+          set -euo pipefail
+          base="https://releases.hashicorp.com/packer/${PACKER_VERSION}"
+          zip="packer_${PACKER_VERSION}_linux_amd64.zip"
+          curl -fsSL -o "$zip" "$base/$zip"
+          curl -fsSL -o PACKER_SHA256SUMS "$base/packer_${PACKER_VERSION}_SHA256SUMS"
+          grep " $zip\$" PACKER_SHA256SUMS | sha256sum -c -
+          unzip -q "$zip" packer
+          sudo install -m 0755 packer /usr/local/bin/packer
+      - name: packer fmt and syntax-only validate (nothing is built)
+        working-directory: infrastructure/production/ami
+        run: |
+          packer fmt -check -diff .
+          packer init .
+          packer validate -syntax-only .
       - name: shellcheck every production script
         run: |
           shellcheck --version
-          shellcheck -x -P SCRIPTDIR -S warning ops/production/*.sh
+          shellcheck -x -P SCRIPTDIR -S warning ops/production/*.sh infrastructure/production/ami/*.sh
       - name: production policy suite and verification-record gate
-        run: node --test scripts/ops/production-policy.test.mjs scripts/ops/evidence.test.mjs scripts/ops/preflight.test.mjs scripts/ops/dns-email.test.mjs
+        run: node --test scripts/ops/production-policy.test.mjs scripts/ops/evidence.test.mjs scripts/ops/preflight.test.mjs scripts/ops/dns-email.test.mjs scripts/ops/provisioning.test.mjs
