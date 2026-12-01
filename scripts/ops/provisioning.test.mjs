@@ -13,18 +13,32 @@ const tf = join(root, 'infrastructure/production/terraform');
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
 function py(code, input) {
-  const out = execFileSync('python3', ['-I', '-c', `import sys, json\nsys.path.insert(0, ${JSON.stringify(tools)})\n${code}`], {
-    input: input === undefined ? undefined : JSON.stringify(input),
-    encoding: 'utf8',
-  });
+  const out = execFileSync(
+    'python3',
+    ['-I', '-c', `import sys, json\nsys.path.insert(0, ${JSON.stringify(tools)})\n${code}`],
+    {
+      input: input === undefined ? undefined : JSON.stringify(input),
+      encoding: 'utf8',
+    },
+  );
   return JSON.parse(out);
 }
 
-const change = (type, actions, address = `${type}.x`) => ({ address, type, mode: 'managed', change: { actions, after: {} } });
+const change = (type, actions, address = `${type}.x`) => ({
+  address,
+  type,
+  mode: 'managed',
+  change: { actions, after: {} },
+});
 
 test('a plan of reviewed types with only creates has no violations', () => {
-  const plan = { resource_changes: [change('aws_vpc', ['create']), change('aws_budgets_budget', ['create'])] };
-  const out = py('import planlib\nprint(json.dumps(planlib.violations(json.load(sys.stdin))))', plan);
+  const plan = {
+    resource_changes: [change('aws_vpc', ['create']), change('aws_budgets_budget', ['create'])],
+  };
+  const out = py(
+    'import planlib\nprint(json.dumps(planlib.violations(json.load(sys.stdin))))',
+    plan,
+  );
   assert.deepEqual(out, []);
 });
 
@@ -33,7 +47,10 @@ test('a destroy or a replacement is a violation', () => {
     const out = py('import planlib\nprint(json.dumps(planlib.violations(json.load(sys.stdin))))', {
       resource_changes: [change('aws_vpc', actions)],
     });
-    assert.ok(out.some((v) => v.startsWith('DESTROY')), actions.join('+'));
+    assert.ok(
+      out.some((v) => v.startsWith('DESTROY')),
+      actions.join('+'),
+    );
   }
 });
 
@@ -49,7 +66,10 @@ test('a NAT gateway, an Elastic IP and a key pair are always denied', () => {
     const out = py('import planlib\nprint(json.dumps(planlib.violations(json.load(sys.stdin))))', {
       resource_changes: [change(type, ['create'])],
     });
-    assert.ok(out.some((v) => v.includes(`${type} is not allowed`)), type);
+    assert.ok(
+      out.some((v) => v.includes(`${type} is not allowed`)),
+      type,
+    );
   }
 });
 
@@ -63,13 +83,17 @@ test('an unreviewed resource type is a violation', () => {
 test('the cost ceiling is the architect decision of 289 dollars in every tool', () => {
   assert.equal(py('import planlib\nprint(planlib.CEILING_USD)'), 289);
   assert.equal(py('import provlib\nprint(provlib.PRODUCTION_CEILING_USD)'), 289);
-  assert.match(read('infrastructure/production/terraform/variables.tf'), /var\.monthly_budget_usd <= 289/);
+  assert.match(
+    read('infrastructure/production/terraform/variables.tf'),
+    /var\.monthly_budget_usd <= 289/,
+  );
 });
 
 test('the allow-list of resource types is exactly the Terraform resource types', () => {
   const used = new Set();
   for (const file of readdirSync(tf).filter((f) => f.endsWith('.tf'))) {
-    for (const m of readFileSync(join(tf, file), 'utf8').matchAll(/^resource\s+"([a-z0-9_]+)"/gm)) used.add(m[1]);
+    for (const m of readFileSync(join(tf, file), 'utf8').matchAll(/^resource\s+"([a-z0-9_]+)"/gm))
+      used.add(m[1]);
   }
   const allowed = new Set(
     read('ops/production/expected-resource-types.txt')
@@ -77,8 +101,16 @@ test('the allow-list of resource types is exactly the Terraform resource types',
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith('#')),
   );
-  assert.deepEqual([...used].filter((t) => !allowed.has(t)).sort(), [], 'a Terraform type is missing from the allow-list');
-  assert.deepEqual([...allowed].filter((t) => !used.has(t)).sort(), [], 'the allow-list has a type Terraform does not use');
+  assert.deepEqual(
+    [...used].filter((t) => !allowed.has(t)).sort(),
+    [],
+    'a Terraform type is missing from the allow-list',
+  );
+  assert.deepEqual(
+    [...allowed].filter((t) => !used.has(t)).sort(),
+    [],
+    'the allow-list has a type Terraform does not use',
+  );
 });
 
 test('the Terraform has no NAT gateway, Elastic IP, key pair or public instance address', () => {
@@ -112,14 +144,22 @@ test('check_inputs accepts good operator inputs and rejects each bad one', () =>
     JSON.parse(
       execFileSync(
         'python3',
-        ['-I', '-c', `import sys, json\nsys.path.insert(0, ${JSON.stringify(tools)})\nimport tfplan\nprint(json.dumps(tfplan.check_inputs(sys.stdin.read())))`],
+        [
+          '-I',
+          '-c',
+          `import sys, json\nsys.path.insert(0, ${JSON.stringify(tools)})\nimport tfplan\nprint(json.dumps(tfplan.check_inputs(sys.stdin.read())))`,
+        ],
         { input: text, encoding: 'utf8' },
       ),
     );
   assert.deepEqual(check(good), []);
   assert.ok(check(good.replace('us-east-1"\n', 'eu-west-1"\n')).some((p) => p.includes('region')));
   assert.ok(check(good.replace('ami-0123456789abcdef0', 'REPLACE_ME')).length > 0);
-  assert.ok(check(good.replace('manage_dns = false', 'manage_dns = true')).some((p) => p.includes('manage_dns')));
+  assert.ok(
+    check(good.replace('manage_dns = false', 'manage_dns = true')).some((p) =>
+      p.includes('manage_dns'),
+    ),
+  );
   assert.ok(check(good.replace('289', '400')).some((p) => p.includes('monthly_budget_usd')));
   assert.ok(check(good + '\nname_prefix = "other"').some((p) => p.includes('name_prefix')));
 });
@@ -139,38 +179,65 @@ print(json.dumps({"len": len(raw), "ver": raw[0], "same": a == b, "secret": a !=
 });
 
 test('the SMTP sender policy is bound to one identity and one sender domain', () => {
-  const doc = py('import smtp_credentials as s\nprint(s.policy_document("123456789012", "example.org"))');
+  const doc = py(
+    'import smtp_credentials as s\nprint(s.policy_document("123456789012", "example.org"))',
+  );
   const statement = [].concat(doc.Statement);
   assert.ok(statement.every((s) => s.Effect === 'Allow'));
   const actions = statement.flatMap((s) => [].concat(s.Action));
   assert.deepEqual([...new Set(actions)], ['ses:SendRawEmail']);
-  assert.ok(statement.every((s) => [].concat(s.Resource).every((r) => !r.includes('*'))), 'no wildcard resource');
+  assert.ok(
+    statement.every((s) => [].concat(s.Resource).every((r) => !r.includes('*'))),
+    'no wildcard resource',
+  );
 });
 
 test('policy_findings flags administration and operator secret reads, and passes the reviewed shape', () => {
   const find = (document, operator) =>
     execFileSync(
       'python3',
-      ['-I', '-c', `import sys, json\nsys.path.insert(0, ${JSON.stringify(tools)})\nimport infra_evidence as e\nd = json.load(sys.stdin)\nprint(json.dumps(e.policy_findings(d["doc"], d["op"])))`],
+      [
+        '-I',
+        '-c',
+        `import sys, json\nsys.path.insert(0, ${JSON.stringify(tools)})\nimport infra_evidence as e\nd = json.load(sys.stdin)\nprint(json.dumps(e.policy_findings(d["doc"], d["op"])))`,
+      ],
       { input: JSON.stringify({ doc: document, op: operator }), encoding: 'utf8' },
     );
   const parse = (...args) => JSON.parse(find(...args));
-  assert.ok(parse({ Statement: [{ Effect: 'Allow', Action: '*', Resource: '*' }] }, false).includes('full administrative access'));
-  assert.ok(parse({ Statement: [{ Effect: 'Allow', Action: ['iam:*'], Resource: '*' }] }, false).length > 0);
   assert.ok(
-    parse({ Statement: [{ Effect: 'Allow', Action: ['secretsmanager:GetSecretValue'], Resource: 'x' }] }, true).includes(
-      'the operator can read application secrets',
+    parse({ Statement: [{ Effect: 'Allow', Action: '*', Resource: '*' }] }, false).includes(
+      'full administrative access',
     ),
   );
-  assert.deepEqual(parse({ Statement: [{ Effect: 'Allow', Action: ['ecr:GetAuthorizationToken'], Resource: '*' }] }, true), []);
+  assert.ok(
+    parse({ Statement: [{ Effect: 'Allow', Action: ['iam:*'], Resource: '*' }] }, false).length > 0,
+  );
+  assert.ok(
+    parse(
+      {
+        Statement: [{ Effect: 'Allow', Action: ['secretsmanager:GetSecretValue'], Resource: 'x' }],
+      },
+      true,
+    ).includes('the operator can read application secrets'),
+  );
+  assert.deepEqual(
+    parse(
+      { Statement: [{ Effect: 'Allow', Action: ['ecr:GetAuthorizationToken'], Resource: '*' }] },
+      true,
+    ),
+    [],
+  );
 });
 
 test('the evidence tool reads only: its allow-list has no mutating verb and no secret value read', () => {
   const src = read('ops/production/infra_evidence.py');
   const block = src.slice(src.indexOf('READ = {'), src.indexOf('# --- pure helpers'));
-  const verbs = [...block.matchAll(/\("[a-z0-9]+", "([a-z0-9-]+)"\)/g)].map((m) => m[1].split('-')[0]);
+  const verbs = [...block.matchAll(/\("[a-z0-9]+", "([a-z0-9-]+)"\)/g)].map(
+    (m) => m[1].split('-')[0],
+  );
   assert.ok(verbs.length > 30);
-  for (const v of verbs) assert.ok(['describe', 'get', 'list', 'lookup'].includes(v), `non-read verb ${v}`);
+  for (const v of verbs)
+    assert.ok(['describe', 'get', 'list', 'lookup'].includes(v), `non-read verb ${v}`);
   assert.doesNotMatch(block, /get-secret-value|get-parameter-history|decrypt/);
 });
 
@@ -195,7 +262,11 @@ test('evidence redaction catches account ids, ARNs, resource ids, IPs, e-mail ad
   for (const text of samples) {
     const found = execFileSync(
       'python3',
-      ['-I', '-c', `import sys, json\nsys.path.insert(0, ${JSON.stringify(tools)})\nimport provlib\nprint(json.dumps(provlib.redaction_findings(sys.stdin.read())))`],
+      [
+        '-I',
+        '-c',
+        `import sys, json\nsys.path.insert(0, ${JSON.stringify(tools)})\nimport provlib\nprint(json.dumps(provlib.redaction_findings(sys.stdin.read())))`,
+      ],
       { input: text, encoding: 'utf8' },
     );
     assert.ok(JSON.parse(found).length > 0, `not caught: ${text}`);
@@ -226,19 +297,34 @@ test('the AMI definition has no SSH, no key pair, no public IP, IMDSv2 and encry
   assert.match(provision, /24/);
   assert.match(read('infrastructure/production/ami/harden.sh'), /PermitRootLogin no/);
   const verify = read('infrastructure/production/ami/verify-ami.sh');
-  for (const need of ['no SSH server', 'Session Manager', 'AWS CLI v2', 'CloudWatch', 'Node.js']) assert.match(verify, new RegExp(need));
+  for (const need of ['no SSH server', 'Session Manager', 'AWS CLI v2', 'CloudWatch', 'Node.js'])
+    assert.match(verify, new RegExp(need));
 });
 
 test('the image build is gated: approval, approved commit, clean paths, pinned manifest, one use', () => {
   const build = read('ops/production/ami-build.sh');
-  for (const need of ['APPROVAL', 'COMMIT', 'merge-base --is-ancestor', 'REPLACE_ME', 'PKR_VAR_FILE', 'already used']) {
+  for (const need of [
+    'APPROVAL',
+    'COMMIT',
+    'merge-base --is-ancestor',
+    'REPLACE_ME',
+    'PKR_VAR_FILE',
+    'already used',
+  ]) {
     assert.ok(build.includes(need), need);
   }
 });
 
 test('the runbook states the stage separation and the launch lock', () => {
   const doc = read('docs/OPS-PRODUCTION-PROVISIONING.md');
-  for (const need of ['plan approval', 'apply approval', 'launch lock', 'CLOSED', 'no retry', '289']) {
+  for (const need of [
+    'plan approval',
+    'apply approval',
+    'launch lock',
+    'CLOSED',
+    'no retry',
+    '289',
+  ]) {
     assert.match(doc, new RegExp(need, 'i'), need);
   }
   assert.doesNotMatch(doc, /\b\d{12}\b/, 'no account id in the runbook');

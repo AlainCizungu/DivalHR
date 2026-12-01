@@ -24,7 +24,7 @@ variable "base_ami_id" {
 
   validation {
     condition     = can(regex("^ami-[0-9a-f]{8,17}$", var.base_ami_id))
-    error_message = "base_ami_id must be an explicit AMI id."
+    error_message = "The base_ami_id must be an explicit AMI id."
   }
 }
 
@@ -54,7 +54,7 @@ variable "source_commit" {
 
   validation {
     condition     = can(regex("^[0-9a-f]{40}$", var.source_commit))
-    error_message = "source_commit must be the full 40-character commit."
+    error_message = "The source_commit must be the full 40-character commit."
   }
 }
 
