@@ -568,9 +568,7 @@ describe('session states on Home', () => {
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
       en.commercial.hero.title,
     );
-    expect(screen.getByTestId('commercial-pilot-badge')).toHaveTextContent(
-      en.commercial.badge.pilot,
-    );
+    expect(screen.getByTestId('commercial-story')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: en.commercial.cta.partner })).toHaveAttribute(
       'href',
       '/partners/apply',

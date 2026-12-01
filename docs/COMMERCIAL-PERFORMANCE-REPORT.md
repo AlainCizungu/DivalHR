@@ -19,7 +19,7 @@ Measured on 2026-11-26 from a production build of this branch (`pnpm --filter @d
 ## Decisions that protect performance
 
 1. The hero is the only eagerly loaded picture and is not on the critical path as a script or style; every other picture is lazy.
-2. The reel is a sequence of the existing captures with captions, not a video file, and starts only when it scrolls into view.
+2. The motion reel was removed in LAUNCH-004B; the page carries no video and no autoplaying media.
 3. No tracker, analytics script, third-party font or embed was added.
 4. The Workbox ceiling was not raised. The glob patterns (`js, css, html, svg`) exclude images and source maps, and a unit test pins this.
 5. `commercial-perf.mjs` exits 1 if the precache holds an image or `.map` file, or if a video file is bundled.

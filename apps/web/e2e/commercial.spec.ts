@@ -2,24 +2,17 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible } from './support';
 
 /**
- * LAUNCH-004 (Issue #228): exactly two browser journeys for the public commercial page.
- *  1. An English prospective employer: pilot positioning, the sections, a real product screenshot,
- *     the payroll limitation, the demo call to action (a plain business e-mail link: DivalHR stores
- *     nothing), keyboard use, accessibility and reflow.
+ * LAUNCH-004 / LAUNCH-004B (Issues #228, #240): exactly two browser journeys for the public page.
+ *  1. An English prospective employer: no status or environment language, the sections, a real
+ *     product screenshot, the team image with the early-access invitation, the payroll limitation,
+ *     the demo call to action (a plain business e-mail link: DivalHR stores nothing), the footer,
+ *     keyboard use, accessibility and reflow.
  *  2. A French prospective partner: salary advances and the partner network with the lending
- *     disclaimer, the partner application and back without losing the language, the motion reel
- *     under reduced motion, accessibility and reflow.
+ *     disclaimer, the partner application and back without losing the language, accessibility and
+ *     reflow.
  */
 
-const SECTION_IDS = [
-  'product',
-  'solutions',
-  'payroll',
-  'services',
-  'partners',
-  'security',
-  'pilot',
-];
+const SECTION_IDS = ['product', 'solutions', 'payroll', 'services', 'partners', 'security'];
 
 async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
@@ -75,7 +68,10 @@ async function expectImagesLoaded(page: Page, scope: string) {
   }
 }
 
-test('English prospective employer: pilot positioning, real product, payroll limits, demo request', async ({
+const INTERNAL_LANGUAGE =
+  /pilot|pilote|bêta|\bbeta\b|preview|aperçu|coming soon|bientôt disponible|roadmap|test environment|environnement de test|PILOT_AVAILABLE|CONFIGURATION_REQUIRED|PARTNER_REQUIRED|PLANNED/iu;
+
+test('English prospective employer: clean positioning, real product, team image, payroll limits, demo request', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -92,13 +88,37 @@ test('English prospective employer: pilot positioning, real product, payroll lim
   await expect(page).toHaveTitle(/DivalHR/u);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
-  // Pilot positioning: the badge sits next to the calls to action, and nothing claims general availability.
-  const badge = page.getByTestId('commercial-pilot-badge');
-  await expect(badge).toHaveText('Controlled pilot');
-  await expect(page.getByRole('link', { name: 'Request a demo' }).first()).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Join the pilot' }).first()).toBeVisible();
+  // No status, environment or pilot language reaches an anonymous visitor.
+  await expect(page.locator('body')).not.toContainText(INTERNAL_LANGUAGE);
+  await expect(page.getByTestId('environment-badge')).toHaveCount(0);
+  await expect(page.getByTestId('commercial-pilot-badge')).toHaveCount(0);
   await expect(page.locator('main')).not.toContainText(
     /generally available|production-certified/iu,
+  );
+
+  // The demo call to action sits on the single desktop header row, beside the language switcher and Sign in.
+  const row = page.locator('.commercial-header__row');
+  await expect(row.getByRole('link', { name: 'Request a demo' })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  const rows = await row.evaluate((element) => {
+    const tops = new Set(
+      Array.from(element.children)
+        .filter((child) => child.getBoundingClientRect().width > 0)
+        .map((child) =>
+          Math.round(
+            (child.getBoundingClientRect().top + child.getBoundingClientRect().height / 2) / 12,
+          ),
+        ),
+    );
+    return tops.size;
+  });
+  expect(rows, 'header items share one row').toBeLessThanOrEqual(1);
+  await expect(
+    page.getByRole('main').getByRole('link', { name: 'Request a demo' }).first(),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Explore the platform' })).toHaveAttribute(
+    'href',
+    '#product',
   );
 
   // Keyboard: the skip link comes first, focus is visible, and every section is reachable from the navigation.
@@ -120,9 +140,8 @@ test('English prospective employer: pilot positioning, real product, payroll lim
     'Solutions',
     'Payroll',
     'Employee services',
-    'Partner network',
+    'Partners',
     'Security',
-    'Pilot program',
   ]);
   for (const id of SECTION_IDS) {
     await nav.locator(`a[href="/#${id}"]`).click();
@@ -139,13 +158,25 @@ test('English prospective employer: pilot positioning, real product, payroll lim
   const firstShot = gallery.locator('img').first();
   await expect(firstShot).toHaveAttribute('src', /^\/commercial\//u);
 
+  // The human story: the approved team image, then the early-access invitation directly beneath it.
+  const story = page.getByTestId('commercial-story');
+  await story.scrollIntoViewIfNeeded();
+  await expectImagesLoaded(page, '[data-testid="commercial-team-image"]');
+  const team = story.getByTestId('commercial-team-image').locator('img');
+  await expect(team).toHaveAttribute('alt', /diverse team of African professionals/u);
+  const invite = story.getByTestId('commercial-invite');
+  await expect(invite).toContainText('Be among the first organizations to experience DivalHR.');
+  const [imageBox, inviteBox] = await Promise.all([team.boundingBox(), invite.boundingBox()]);
+  expect(inviteBox?.y ?? 0).toBeGreaterThanOrEqual(
+    (imageBox?.y ?? 0) + (imageBox?.height ?? 0) - 1,
+  );
+
   // Payroll: strong but exact; the limitation is stated and statuses use customer labels.
   await page.locator('#payroll').scrollIntoViewIfNeeded();
   const payroll = page.getByTestId('commercial-payroll');
   await expect(payroll.getByTestId('commercial-payroll-disclosure')).toHaveText(
     'Payment execution, statutory configuration and external accounting connections require customer-specific review and approved providers. DivalHR does not mark employees paid merely because a file was generated.',
   );
-  await expect(payroll).toContainText('Available after configuration');
   await expect(payroll).not.toContainText(/pays every|fully compliant|instant/iu);
 
   // Request a demo: a plain business e-mail link. No form, no field, no request carrying prospect data.
@@ -167,7 +198,29 @@ test('English prospective employer: pilot positioning, real product, payroll lim
     expect(key).toMatch(/^divalhr[.:]|^oidc\.|locale|theme|pref/iu);
   }
 
+  // At a 1280 px laptop width the header keeps Sign in (the demo call to action moves into the menu).
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(
+    page.getByRole('banner').getByRole('button', { name: 'Sign in', exact: true }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // The footer: legal pages, no dead link, no social row until a profile is verified.
+  const footer = page.getByRole('contentinfo');
+  await footer.scrollIntoViewIfNeeded();
+  for (const name of ['Privacy', 'Terms', 'Accessibility', 'Partner application', 'Contact']) {
+    await expect(footer.getByRole('link', { name, exact: true })).toBeVisible();
+  }
+  await expect(footer.getByRole('button', { name: 'Back to top' })).toBeVisible();
+  for (const link of await footer.locator('a[target="_blank"]').all()) {
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(link).toHaveAttribute('href', /^https:\/\//u);
+  }
+
   // Accessibility and reflow.
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
   await expectAccessible(page);
   await expectTextSpacingSafe(page);
   await expectReflow(page);
@@ -177,7 +230,7 @@ test('English prospective employer: pilot positioning, real product, payroll lim
   await expectAccessible(page);
 });
 
-test('French prospective partner: partner-required wording, the application, the language kept, reduced motion', async ({
+test('French prospective partner: approved-partner wording, the application, the language kept, reduced motion', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -188,12 +241,12 @@ test('French prospective partner: partner-required wording, the application, the
     'Gérez vos opérations RH avec clarté — des dossiers employés à la préparation de la paie.',
   );
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-  await expect(page.getByTestId('commercial-pilot-badge')).toHaveText('Pilote contrôlé');
+  await expect(page.locator('body')).not.toContainText(INTERNAL_LANGUAGE);
 
   // Salary advances: partner required, never lending by DivalHR.
   await page.locator('#services').scrollIntoViewIfNeeded();
   const wellness = page.getByTestId('commercial-wellness');
-  await expect(wellness).toContainText('Partenaire approuvé requis');
+  await expect(wellness).toContainText('partenaire approuvé');
   await expect(page.getByTestId('commercial-lending-disclosure')).toHaveText(
     'Disponible uniquement par l’intermédiaire de partenaires approuvés et après activation pour le client. DivalHR ne prend pas lui-même de décision de crédit, n’accorde pas de prêt, n’émet pas d’assurance et ne garantit aucune approbation.',
   );
@@ -207,21 +260,7 @@ test('French prospective partner: partner-required wording, the application, the
   await expect(page.getByTestId('commercial-partner-disclaimer')).toHaveText(
     'Une candidature ou une approbation ne crée ni connexion technique, ni caution commerciale, ni droit d’accès aux données des employés.',
   );
-  const partnerGroup = partners.locator('[data-integration-group="partner"]');
-  await expect(partnerGroup).toContainText('Dépend d’un partenaire');
-  await expect(partnerGroup).toContainText('Partenaire approuvé requis');
   await expect(partners).not.toContainText(/connecté à|connected to/iu);
-
-  // Reduced motion: the reel does not start by itself; the visitor can start and pause it.
-  const reel = page.getByTestId('commercial-reel');
-  await reel.scrollIntoViewIfNeeded();
-  await expect(reel).toHaveAttribute('data-playing', 'false');
-  await reel.getByRole('button', { name: 'Lire la séquence de présentation' }).click();
-  await expect(reel).toHaveAttribute('data-playing', 'true');
-  await reel.getByRole('button', { name: 'Mettre en pause la séquence de présentation' }).click();
-  await expect(reel).toHaveAttribute('data-playing', 'false');
-  await reel.getByText('Afficher la transcription').click();
-  await expect(reel.locator('.commercial-transcript li')).toHaveCount(6);
 
   // The partner application, then back to the page without losing the language.
   await page.getByTestId('commercial-partner-cta').click();
@@ -232,10 +271,12 @@ test('French prospective partner: partner-required wording, the application, the
     'Gérez vos opérations RH avec clarté — des dossiers employés à la préparation de la paie.',
   );
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-  await page.goto('/legal/privacy');
-  await expect(page.getByTestId('commercial-legal-notice')).toContainText('Document de pilote');
+  await page.goto('/legal/accessibility');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await page.getByRole('link', { name: 'Retour à la page d’accueil' }).click();
-  await expect(page.getByTestId('commercial-pilot-badge')).toHaveText('Pilote contrôlé');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Gérez vos opérations RH avec clarté — des dossiers employés à la préparation de la paie.',
+  );
 
   // Accessibility and reflow.
   await expectAccessible(page);

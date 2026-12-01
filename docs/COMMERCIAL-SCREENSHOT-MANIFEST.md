@@ -1,4 +1,4 @@
-# Commercial screenshot manifest (LAUNCH-004, Issue #228)
+# Commercial screenshot manifest (LAUNCH-004, Issue #228; refined by LAUNCH-004B, Issue #240)
 
 Every screenshot on the commercial page is a real capture of the deployed DivalHR application. Nothing is a mock-up. This file records how each one was made, so a reviewer can reproduce or challenge it. The same facts are in `apps/web/src/features/commercial/media.json`, which the page reads.
 
@@ -7,7 +7,7 @@ Every screenshot on the commercial page is a real capture of the deployed DivalH
 | Item | Value |
 | --- | --- |
 | Release captured | `225da6cb13c5cc6e1b12c11ff4b5ce03134aa2f7` (the release deployed on hr-dev when LAUNCH-001 closed) |
-| Environment | `https://hr-dev.dival.ai`, a test environment. The "Test environment" badge stays visible in every capture. |
+| Environment | `https://hr-dev.dival.ai`, a test environment. The captures carry a baked-in "Test environment" badge in the application header; LAUNCH-004B (Issue #240) crops every capture below that header (no retouching, no repainting) so the public page shows the product and no environment label. Originals stay unmodified outside the bundle. |
 | Tool | Playwright (Chromium) run on the hr-dev instance, read-only: it signs in, opens pages and takes viewport screenshots. It creates, changes and submits nothing. |
 | Viewports | Desktop 1440 × 900 and mobile 390 × 844, both at device scale factor 2. Light theme. |
 | Language | Switched with the product's own language control after sign-in (`<html lang>` is asserted for each capture). |
@@ -53,3 +53,9 @@ bash capture-228.sh        # on the maintainer's Mac: checks the deployed releas
 ```
 
 The optimization step (AVIF, WebP and JPEG at the widths above) used sharp: AVIF quality 52, WebP quality 80, JPEG (mozjpeg) quality 78, each lowered only if a file exceeded 300 KB (none did).
+
+## Delivered files (LAUNCH-004B, Issue #240)
+
+- Product captures: `apps/web/public/commercial/product-<locale>-<shot>-<viewport>-<width>.{avif,webp,jpg}`. Cropped below the application header; framing recorded in `media.json` (`framing`). The earlier `<locale>-<shot>-*` files are removed from the runtime and the precache graph, together with the motion reel.
+- Team image (founder-approved, used exactly as supplied, not regenerated or restyled): source `docs/assets/commercial/modern-african-team-human-centered-hr.png` (1586 × 992, SHA-256 `f36c79253092cadfb86229e943a151bd624b8f599252f32abe091aa3664af2c9`); runtime `apps/web/public/commercial/team-human-centered-hr-{640,960,1280,1586}.{avif,webp,jpg}`. It is an illustrative image, not a customer, a testimonial or a claim, and carries bilingual alternative text.
+- Social preview: `apps/web/public/social-preview.png`, rebuilt without any status badge.

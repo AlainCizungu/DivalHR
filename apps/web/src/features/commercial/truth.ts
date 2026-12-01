@@ -1,5 +1,3 @@
-import type { IconName } from '../../ui/Icon';
-import type { StatusTone } from '../../ui/primitives';
 import source from './launch-truth.json';
 
 /**
@@ -47,10 +45,11 @@ export function langOf(resolved: string | undefined): Lang {
   return resolved === 'fr' ? 'fr' : 'en';
 }
 
-/** Status presentation. The label text always carries the meaning; tone and icon only reinforce it. */
-export const STATUS_STYLE: Record<CapabilityStatus, { tone: StatusTone; icon: IconName }> = {
-  PILOT_AVAILABLE: { tone: 'success', icon: 'check' },
-  CONFIGURATION_REQUIRED: { tone: 'info', icon: 'workflow' },
-  PARTNER_REQUIRED: { tone: 'warning', icon: 'handshake' },
-  PLANNED: { tone: 'neutral', icon: 'clock' },
-};
+/**
+ * LAUNCH-004B (Issue #240): the public page shows no status label, so a capability that is only
+ * PLANNED is never rendered as something a customer can use; it stays in the truth file and the
+ * gap register. Every other capability is shown with wording that carries its own limitation.
+ */
+export function isPublicCapability(id: string): boolean {
+  return capabilityOf(id).status !== 'PLANNED';
+}

@@ -20,7 +20,6 @@ Where each claim on the commercial page is supported, and where the evidence liv
 | Screenshot manifest (capture record, per-shot table, personal-data review, masking disclosure) | `docs/COMMERCIAL-SCREENSHOT-MANIFEST.md` |
 | Machine-readable manifest | `apps/web/src/features/commercial/media.json` |
 | Optimized images | `apps/web/public/commercial/` and `apps/web/public/social-preview.png` |
-| Reel scenes and transcript | `docs/COMMERCIAL-REEL-TRANSCRIPT.md` |
 | Brand and trademark source and usage notes | `docs/BRAND-ASSETS.md` |
 | Raw captures, capture log, checksums (not committed) | `commercial-evidence/` on the maintainer's machine |
 

@@ -1,17 +1,18 @@
 import { useTranslation } from 'react-i18next';
 import { Icon, type IconName } from '../../ui/Icon';
-import { DemoLink, PilotLink, SignInButton } from './CommercialFrame';
+import { DemoLink, SignInButton, TalkLink } from './CommercialFrame';
+import { Gallery, HeroShot, TeamPicture } from './CommercialMedia';
 import { INTEGRATION_GROUPS, type IntegrationEntry } from './integrations';
-import { Gallery, HeroShot, ProductReel } from './CommercialMedia';
 import { AppLink } from './origins';
-import { TruthBadge } from './TruthBadge';
-import { capabilityOf, langOf, PILLARS, SECTION_CAPABILITIES } from './truth';
+import { capabilityOf, langOf, PILLARS } from './truth';
 
 /**
- * LAUNCH-004 (Issue #228): the public commercial page. Copy lives in the `commercial.*` locale keys;
- * capability names, wording and status come from the launch-truth source, so a claim cannot be
- * written here without a truth record. No figures, customers, logos-as-endorsement, ratings or
- * testimonials appear anywhere (C3).
+ * LAUNCH-004 (Issue #228) and LAUNCH-004B (Issue #240): the public commercial page. It sells
+ * outcomes and capabilities in customer language and renders no status, environment or delivery
+ * vocabulary. Copy lives in the `commercial.*` locale keys. Every claim still maps to a launch-truth
+ * record through `data-capability`; a capability that is only PLANNED is never rendered, and wording
+ * that depends on configuration or on an approved partner carries that dependency itself. No figures,
+ * customers, logos-as-endorsement, ratings or testimonials appear anywhere.
  */
 
 const PILLAR_ICON: Record<string, IconName> = {
@@ -34,13 +35,30 @@ const PILLAR_TARGET: Record<string, string> = {
   intelligence: 'ai',
 };
 
-const TRUST: readonly { key: string; icon: IconName; capability?: string }[] = [
+/** Where a pillar's customer limitation is anchored in the truth file, when it has one. */
+const PILLAR_NOTE_CAPABILITY: Record<string, string> = {
+  payroll: 'statutory-rule-packs',
+  'payments-accounting': 'real-payment-delivery',
+  'employee-services': 'partner-network-activation',
+  intelligence: 'whatsapp-notifications',
+};
+
+const PILLAR_TONE: Record<string, string> = {
+  people: 'teal',
+  'leave-scheduling': 'cyan',
+  'attendance-time': 'violet',
+  payroll: 'yellow',
+  'payments-accounting': 'coral',
+  'employee-services': 'violet',
+  intelligence: 'teal',
+};
+
+const TRUST: readonly { key: string; icon: IconName; capability: string }[] = [
   { key: 'languages', icon: 'globe', capability: 'bilingual-experience' },
-  { key: 'isolation', icon: 'shield', capability: 'security-tenant-isolation' },
+  { key: 'access', icon: 'shield', capability: 'security-tenant-isolation' },
   { key: 'mfa', icon: 'key', capability: 'access-mfa' },
+  { key: 'traceable', icon: 'rotation', capability: 'security-append-only-history' },
   { key: 'selfService', icon: 'user', capability: 'employee-self-service' },
-  { key: 'referrals', icon: 'contract', capability: 'partner-referral' },
-  { key: 'realities', icon: 'structure' },
 ];
 
 const OUTCOMES = [
@@ -51,6 +69,7 @@ const OUTCOMES = [
   'distributed',
   'partners',
 ] as const;
+const OUTCOME_TONE = ['violet', 'cyan', 'yellow', 'violet', 'cyan', 'coral'] as const;
 const SECTORS = ['healthcare', 'education', 'ngo', 'finance', 'field', 'multisite'] as const;
 const PAYROLL_POINTS: readonly { key: string; capability: string }[] = [
   { key: 'history', capability: 'compensation-history' },
@@ -88,67 +107,39 @@ const PARTNER_PATH = [
   'limited',
   'broader',
 ] as const;
-const SECURITY_ITEMS: readonly { key: string; capability: string }[] = [
-  { key: 'isolation', capability: 'security-tenant-isolation' },
-  { key: 'mfa', capability: 'access-mfa' },
-  { key: 'scoped', capability: 'access-mfa' },
-  { key: 'appendOnly', capability: 'security-append-only-history' },
-  { key: 'encrypted', capability: 'security-encrypted-data' },
-  { key: 'exports', capability: 'security-controlled-exports' },
-  { key: 'requests', capability: 'privacy-requests' },
-  { key: 'retention', capability: 'retention-governance' },
-  { key: 'backups', capability: 'backup-recovery' },
+const SECURITY_ITEMS: readonly { key: string; capability: string; icon: IconName }[] = [
+  { key: 'isolation', capability: 'security-tenant-isolation', icon: 'structure' },
+  { key: 'mfa', capability: 'access-mfa', icon: 'key' },
+  { key: 'scoped', capability: 'access-mfa', icon: 'user' },
+  { key: 'appendOnly', capability: 'security-append-only-history', icon: 'rotation' },
+  { key: 'encrypted', capability: 'security-encrypted-data', icon: 'shield' },
+  { key: 'exports', capability: 'security-controlled-exports', icon: 'folder' },
+  { key: 'requests', capability: 'privacy-requests', icon: 'contract' },
+  { key: 'retention', capability: 'retention-governance', icon: 'clock' },
 ];
-const AI_FUTURE = ['guided', 'exceptions', 'policy', 'recommendations', 'selfService'] as const;
-const PILOT_FOR = ['collaborative', 'synthetic', 'bounded', 'scope', 'admins', 'feedback'] as const;
-const PILOT_NEXT = [
-  'discovery',
-  'readiness',
-  'plan',
-  'rehearsal',
-  'onboarding',
-  'acceptance',
-] as const;
+/** The integration groups the page shows; a group that is only planned is not part of the page. */
+const INTEGRATION_GROUP_IDS = ['available', 'designed', 'partner'] as const;
 
 function Kicker({ children }: { children: string }) {
   return <p className="commercial-kicker">{children}</p>;
-}
-
-function CapabilityList({ ids }: { ids: readonly string[] }) {
-  const { i18n } = useTranslation();
-  const lang = langOf(i18n.resolvedLanguage);
-  return (
-    <ul className="commercial-capabilities">
-      {ids.map((id) => {
-        const capability = capabilityOf(id);
-        return (
-          <li key={id} data-capability={id} data-status={capability.status}>
-            <span>{capability.name[lang]}</span>
-            <TruthBadge id={id} />
-          </li>
-        );
-      })}
-    </ul>
-  );
 }
 
 function Hero() {
   const { t } = useTranslation();
   return (
     <section className="commercial-hero" aria-labelledby="commercial-hero-title">
+      <span className="commercial-shape commercial-shape--ring" aria-hidden="true" />
+      <span className="commercial-shape commercial-shape--dot" aria-hidden="true" />
       <div className="commercial-container commercial-hero__grid">
-        <div>
-          <p className="commercial-badge-pill" data-testid="commercial-pilot-badge">
-            <Icon name="shield" />
-            {t('commercial.badge.pilot')}
-          </p>
+        <div className="commercial-hero__copy">
           <h1 id="commercial-hero-title">{t('commercial.hero.title')}</h1>
           <p className="commercial-hero__body">{t('commercial.hero.body')}</p>
           <div className="commercial-hero__actions">
             <DemoLink className="button" />
-            <PilotLink className="button button--secondary" />
+            <a className="button button--secondary commercial-on-dark" href="#product">
+              {t('commercial.cta.explore')}
+            </a>
           </div>
-          <p className="commercial-hero__note">{t('commercial.hero.badgeNote')}</p>
         </div>
         <HeroShot />
       </div>
@@ -172,69 +163,63 @@ function TrustStrip() {
   );
 }
 
-function StatusLegend() {
-  const { t } = useTranslation();
-  const statuses = [
-    'PILOT_AVAILABLE',
-    'CONFIGURATION_REQUIRED',
-    'PARTNER_REQUIRED',
-    'PLANNED',
-  ] as const;
-  const sample: Record<(typeof statuses)[number], string> = {
-    PILOT_AVAILABLE: 'bilingual-experience',
-    CONFIGURATION_REQUIRED: 'statutory-rule-packs',
-    PARTNER_REQUIRED: 'real-payment-delivery',
-    PLANNED: 'native-mobile-apps',
-  };
-  return (
-    <details className="commercial-legend">
-      <summary>{t('commercial.status.legendTitle')}</summary>
-      <dl>
-        {statuses.map((status) => (
-          <div key={status}>
-            <dt>
-              <TruthBadge id={sample[status]} />
-            </dt>
-            <dd>{t(`commercial.status.legend.${status}`)}</dd>
-          </div>
-        ))}
-      </dl>
-    </details>
-  );
-}
-
 function Platform() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = langOf(i18n.resolvedLanguage);
   return (
     <section
       id="product"
-      className="commercial-section"
+      className="commercial-section commercial-platform"
       aria-labelledby="commercial-product-title"
       tabIndex={-1}
     >
       <div className="commercial-container">
-        <Kicker>{t('commercial.platform.kicker')}</Kicker>
-        <h2 id="commercial-product-title">{t('commercial.platform.title')}</h2>
-        <p className="commercial-lead">{t('commercial.platform.intro')}</p>
-        <StatusLegend />
+        <div className="commercial-heading">
+          <Kicker>{t('commercial.platform.kicker')}</Kicker>
+          <h2 id="commercial-product-title">{t('commercial.platform.title')}</h2>
+          <p className="commercial-lead">{t('commercial.platform.intro')}</p>
+        </div>
         <ul className="commercial-pillars">
-          {PILLARS.map((pillar) => (
-            <li key={pillar.id} data-pillar={pillar.id}>
-              <span className="commercial-tile-icon">
-                <Icon name={PILLAR_ICON[pillar.id] ?? 'home'} />
-              </span>
-              <h3>{t(`commercial.platform.pillars.${pillar.id}.title`)}</h3>
-              <p>{t(`commercial.platform.pillars.${pillar.id}.outcome`)}</p>
-              <CapabilityList ids={pillar.capabilities} />
-              <a className="commercial-more" href={`#${PILLAR_TARGET[pillar.id] ?? 'product'}`}>
-                {t('commercial.cta.learnMore')}
-                <span className="visually-hidden">
-                  {' '}
-                  — {t(`commercial.platform.pillars.${pillar.id}.title`)}
+          {PILLARS.map((pillar) => {
+            const noteKey = `commercial.platform.notes.${pillar.id}`;
+            const hasNote = i18n.exists(noteKey);
+            return (
+              <li
+                key={pillar.id}
+                data-pillar={pillar.id}
+                className={`commercial-pillar commercial-tone--${PILLAR_TONE[pillar.id] ?? 'teal'}`}
+              >
+                <span className="commercial-tile-icon">
+                  <Icon name={PILLAR_ICON[pillar.id] ?? 'home'} />
                 </span>
-              </a>
-            </li>
-          ))}
+                <h3>{t(`commercial.platform.pillars.${pillar.id}.title`)}</h3>
+                <p>{t(`commercial.platform.pillars.${pillar.id}.outcome`)}</p>
+                <ul className="commercial-capabilities">
+                  {pillar.capabilities.map((id) => (
+                    <li key={id} data-capability={id}>
+                      {capabilityOf(id).name[lang]}
+                    </li>
+                  ))}
+                </ul>
+                {hasNote && (
+                  <p
+                    className="commercial-pillar__note"
+                    data-capability={PILLAR_NOTE_CAPABILITY[pillar.id]}
+                  >
+                    {t(noteKey)}
+                  </p>
+                )}
+                <a className="commercial-more" href={`#${PILLAR_TARGET[pillar.id] ?? 'product'}`}>
+                  {t('commercial.cta.learnMore')}
+                  <span className="visually-hidden">
+                    {' '}
+                    — {t(`commercial.platform.pillars.${pillar.id}.title`)}
+                  </span>
+                  <Icon name="chevronRight" />
+                </a>
+              </li>
+            );
+          })}
         </ul>
       </div>
     </section>
@@ -246,16 +231,21 @@ function Solutions() {
   return (
     <section
       id="solutions"
-      className="commercial-section commercial-section--alt"
+      className="commercial-section commercial-solutions"
       aria-labelledby="commercial-solutions-title"
       tabIndex={-1}
     >
       <div className="commercial-container">
-        <Kicker>{t('commercial.outcomes.kicker')}</Kicker>
-        <h2 id="commercial-solutions-title">{t('commercial.outcomes.title')}</h2>
+        <div className="commercial-heading">
+          <Kicker>{t('commercial.outcomes.kicker')}</Kicker>
+          <h2 id="commercial-solutions-title">{t('commercial.outcomes.title')}</h2>
+        </div>
         <ul className="commercial-outcomes">
-          {OUTCOMES.map((key) => (
-            <li key={key}>
+          {OUTCOMES.map((key, index) => (
+            <li key={key} className={`commercial-tone--${OUTCOME_TONE[index] ?? 'violet'}`}>
+              <span className="commercial-outcomes__number" aria-hidden="true">
+                {index + 1}
+              </span>
               <h3>{t(`commercial.outcomes.items.${key}.title`)}</h3>
               <p>{t(`commercial.outcomes.items.${key}.description`)}</p>
             </li>
@@ -273,33 +263,82 @@ function Solutions() {
   );
 }
 
+function Story() {
+  const { t } = useTranslation();
+  return (
+    <section
+      className="commercial-section commercial-story"
+      aria-labelledby="commercial-story-title"
+      data-testid="commercial-story"
+    >
+      <div className="commercial-container">
+        <div className="commercial-heading commercial-heading--center">
+          <Kicker>{t('commercial.story.kicker')}</Kicker>
+          <h2 id="commercial-story-title">{t('commercial.story.title')}</h2>
+          <p className="commercial-lead">{t('commercial.story.body')}</p>
+        </div>
+        <figure className="commercial-story__figure" data-testid="commercial-team-image">
+          <TeamPicture />
+        </figure>
+        <div className="commercial-invite" data-testid="commercial-invite">
+          <h3>{t('commercial.story.inviteTitle')}</h3>
+          <p>{t('commercial.story.inviteBody')}</p>
+          <div className="commercial-hero__actions">
+            <DemoLink className="button" />
+            <TalkLink className="button button--secondary" />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Intelligence() {
+  const { t } = useTranslation();
+  return (
+    <section
+      id="ai"
+      className="commercial-section commercial-ai"
+      aria-labelledby="commercial-ai-title"
+      tabIndex={-1}
+    >
+      <div className="commercial-container commercial-ai__grid">
+        <div>
+          <Kicker>{t('commercial.ai.kicker')}</Kicker>
+          <h2 id="commercial-ai-title">{t('commercial.ai.title')}</h2>
+        </div>
+        <p className="commercial-lead" data-capability="grounded-summaries">
+          {t('commercial.ai.now')}
+        </p>
+      </div>
+    </section>
+  );
+}
+
 function Payroll() {
   const { t, i18n } = useTranslation();
   const lang = langOf(i18n.resolvedLanguage);
   return (
     <section
       id="payroll"
-      className="commercial-section"
+      className="commercial-section commercial-payroll"
       aria-labelledby="commercial-payroll-title"
       tabIndex={-1}
       data-testid="commercial-payroll"
     >
       <div className="commercial-container">
-        <Kicker>{t('commercial.payroll.kicker')}</Kicker>
-        <h2 id="commercial-payroll-title">{t('commercial.payroll.title')}</h2>
-        <p className="commercial-lead">{t('commercial.payroll.intro')}</p>
+        <div className="commercial-heading">
+          <Kicker>{t('commercial.payroll.kicker')}</Kicker>
+          <h2 id="commercial-payroll-title">{t('commercial.payroll.title')}</h2>
+          <p className="commercial-lead">{t('commercial.payroll.intro')}</p>
+        </div>
         <ol className="commercial-flow">
           {PAYROLL_POINTS.map(({ key, capability }) => (
-            <li
-              key={key}
-              data-capability={capability}
-              data-status={capabilityOf(capability).status}
-            >
+            <li key={key} data-capability={capability}>
               <span className="commercial-flow__label">
                 {t(`commercial.payroll.points.${key}`)}
               </span>
               <span className="commercial-flow__detail">{capabilityOf(capability)[lang]}</span>
-              <TruthBadge id={capability} />
             </li>
           ))}
         </ol>
@@ -317,18 +356,20 @@ function Services() {
   return (
     <section
       id="services"
-      className="commercial-section commercial-section--alt"
+      className="commercial-section commercial-services"
       aria-labelledby="commercial-services-title"
       tabIndex={-1}
       data-testid="commercial-wellness"
+      data-capability="salary-advances"
     >
       <div className="commercial-container">
-        <div className="commercial-kicker-row">
+        <div className="commercial-heading">
           <Kicker>{t('commercial.wellness.kicker')}</Kicker>
-          <TruthBadge id="salary-advances" />
+          <h2 id="commercial-services-title">{t('commercial.wellness.title')}</h2>
+          <p className="commercial-lead" data-capability="partner-referral">
+            {t('commercial.wellness.intro')}
+          </p>
         </div>
-        <h2 id="commercial-services-title">{t('commercial.wellness.title')}</h2>
-        <p className="commercial-lead">{t('commercial.wellness.intro')}</p>
         <ol className="commercial-steps">
           {WELLNESS_STEPS.map((key) => (
             <li key={key}>
@@ -389,35 +430,34 @@ function IntegrationItem({ entry }: { entry: IntegrationEntry }) {
 
 function Integrations() {
   const { t } = useTranslation();
+  const groups = INTEGRATION_GROUPS.filter((group) =>
+    (INTEGRATION_GROUP_IDS as readonly string[]).includes(group.id),
+  );
   return (
     <div className="commercial-integrations" data-testid="commercial-integrations">
       <Kicker>{t('commercial.integrations.kicker')}</Kicker>
       <h3>{t('commercial.integrations.title')}</h3>
       <p className="commercial-lead">{t('commercial.integrations.intro')}</p>
       <div className="commercial-integration-groups">
-        {INTEGRATION_GROUPS.map((group) => {
-          const first = group.entries[0];
-          return (
-            <section
-              key={group.id}
-              data-integration-group={group.id}
-              aria-labelledby={`commercial-int-${group.id}`}
-            >
-              <h4 id={`commercial-int-${group.id}`}>
-                {t(`commercial.integrations.groups.${group.id}`)}
-              </h4>
-              {first && <TruthBadge id={first.capability} />}
-              <ul>
-                {group.entries.map((entry) => (
-                  <IntegrationItem
-                    key={entry.kind === 'generic' ? entry.key : entry.name}
-                    entry={entry}
-                  />
-                ))}
-              </ul>
-            </section>
-          );
-        })}
+        {groups.map((group) => (
+          <section
+            key={group.id}
+            data-integration-group={group.id}
+            aria-labelledby={`commercial-int-${group.id}`}
+          >
+            <h4 id={`commercial-int-${group.id}`}>
+              {t(`commercial.integrations.groups.${group.id}`)}
+            </h4>
+            <ul>
+              {group.entries.map((entry) => (
+                <IntegrationItem
+                  key={entry.kind === 'generic' ? entry.key : entry.name}
+                  entry={entry}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
       </div>
       <p className="commercial-legend-note">{t('commercial.integrations.logoNote')}</p>
     </div>
@@ -429,36 +469,35 @@ function Partners() {
   return (
     <section
       id="partners"
-      className="commercial-section"
+      className="commercial-section commercial-partners"
       aria-labelledby="commercial-partners-title"
       tabIndex={-1}
       data-testid="commercial-partners"
     >
       <div className="commercial-container">
-        <div className="commercial-kicker-row">
+        <div className="commercial-heading">
           <Kicker>{t('commercial.partners.kicker')}</Kicker>
-          <TruthBadge id="partner-network-activation" />
+          <h2 id="commercial-partners-title">{t('commercial.partners.title')}</h2>
+          <p className="commercial-lead" data-capability="partner-network-activation">
+            {t('commercial.partners.intro')}
+          </p>
         </div>
-        <h2 id="commercial-partners-title">{t('commercial.partners.title')}</h2>
-        <p className="commercial-lead">{t('commercial.partners.intro')}</p>
         <h3 className="commercial-subtitle">{t('commercial.partners.typesTitle')}</h3>
-        <ul className="commercial-chips">
+        <ul className="commercial-chips" data-capability="partner-health-insurance-telecom">
           {PARTNER_TYPES.map((key) => (
             <li key={key}>{t(`commercial.partners.types.${key}`)}</li>
           ))}
         </ul>
         <h3 className="commercial-subtitle">{t('commercial.partners.pathTitle')}</h3>
-        <ol className="commercial-path">
+        <ol className="commercial-path" data-capability="partner-applications">
           {PARTNER_PATH.map((key) => (
             <li key={key}>{t(`commercial.partners.path.${key}`)}</li>
           ))}
         </ol>
-        <CapabilityList ids={SECTION_CAPABILITIES.partners ?? []} />
         <p className="commercial-disclosure" data-testid="commercial-partner-disclaimer">
           <Icon name="info" />
           {t('commercial.partners.disclaimer')}
         </p>
-        <p className="commercial-legend-note">{t('commercial.partners.statusNote')}</p>
         <p>
           <AppLink className="button" data-testid="commercial-partner-cta" to="/partners/apply">
             {t('commercial.cta.partner')}
@@ -475,125 +514,28 @@ function Security() {
   return (
     <section
       id="security"
-      className="commercial-section commercial-section--alt"
+      className="commercial-section commercial-security-band"
       aria-labelledby="commercial-security-title"
       tabIndex={-1}
       data-testid="commercial-security"
     >
       <div className="commercial-container">
-        <Kicker>{t('commercial.security.kicker')}</Kicker>
-        <h2 id="commercial-security-title">{t('commercial.security.title')}</h2>
-        <p className="commercial-lead">{t('commercial.security.intro')}</p>
+        <div className="commercial-heading">
+          <Kicker>{t('commercial.security.kicker')}</Kicker>
+          <h2 id="commercial-security-title">{t('commercial.security.title')}</h2>
+          <p className="commercial-lead">{t('commercial.security.intro')}</p>
+        </div>
         <ul className="commercial-security">
-          {SECURITY_ITEMS.map(({ key, capability }) => (
-            <li
-              key={key}
-              data-capability={capability}
-              data-status={capabilityOf(capability).status}
-            >
+          {SECURITY_ITEMS.map(({ key, capability, icon }) => (
+            <li key={key} data-capability={capability}>
+              <span className="commercial-tile-icon">
+                <Icon name={icon} />
+              </span>
               <h3>{t(`commercial.security.items.${key}.title`)}</h3>
               <p>{t(`commercial.security.items.${key}.description`)}</p>
-              <TruthBadge id={capability} />
             </li>
           ))}
         </ul>
-      </div>
-    </section>
-  );
-}
-
-function Intelligence() {
-  const { t } = useTranslation();
-  return (
-    <section
-      id="ai"
-      className="commercial-section"
-      aria-labelledby="commercial-ai-title"
-      tabIndex={-1}
-    >
-      <div className="commercial-container commercial-split">
-        <div>
-          <Kicker>{t('commercial.ai.kicker')}</Kicker>
-          <h2 id="commercial-ai-title">{t('commercial.ai.title')}</h2>
-          <h3 className="commercial-subtitle">{t('commercial.ai.nowTitle')}</h3>
-          <p>{t('commercial.ai.now')}</p>
-          <TruthBadge id="grounded-summaries" />
-        </div>
-        <div>
-          <h3 className="commercial-subtitle">{t('commercial.ai.futureTitle')}</h3>
-          <ul className="commercial-future">
-            {AI_FUTURE.map((key) => (
-              <li key={key}>
-                <Icon name="spark" />
-                {t(`commercial.ai.future.${key}`)}
-              </li>
-            ))}
-          </ul>
-          <TruthBadge id="ai-guided-assistance" />
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Mobile() {
-  const { t } = useTranslation();
-  return (
-    <section
-      className="commercial-section commercial-section--alt"
-      aria-labelledby="commercial-mobile-title"
-      data-testid="commercial-mobile"
-    >
-      <div className="commercial-container">
-        <Kicker>{t('commercial.mobile.kicker')}</Kicker>
-        <h2 id="commercial-mobile-title">{t('commercial.mobile.title')}</h2>
-        <p className="commercial-lead">{t('commercial.mobile.body')}</p>
-        <CapabilityList ids={SECTION_CAPABILITIES.mobile ?? []} />
-      </div>
-    </section>
-  );
-}
-
-function Pilot() {
-  const { t } = useTranslation();
-  return (
-    <section
-      id="pilot"
-      className="commercial-section"
-      aria-labelledby="commercial-pilot-title"
-      tabIndex={-1}
-      data-testid="commercial-pilot"
-    >
-      <div className="commercial-container">
-        <Kicker>{t('commercial.pilot.kicker')}</Kicker>
-        <h2 id="commercial-pilot-title">{t('commercial.pilot.title')}</h2>
-        <p className="commercial-lead">{t('commercial.pilot.intro')}</p>
-        <div className="commercial-split">
-          <div>
-            <h3 className="commercial-subtitle">{t('commercial.pilot.forTitle')}</h3>
-            <ul className="commercial-statements">
-              {PILOT_FOR.map((key) => (
-                <li key={key}>
-                  <Icon name="check" />
-                  {t(`commercial.pilot.for.${key}`)}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <h3 className="commercial-subtitle">{t('commercial.pilot.nextTitle')}</h3>
-            <ol className="commercial-path commercial-path--stacked">
-              {PILOT_NEXT.map((key) => (
-                <li key={key}>{t(`commercial.pilot.next.${key}`)}</li>
-              ))}
-            </ol>
-          </div>
-        </div>
-        <div className="commercial-hero__actions">
-          <DemoLink className="button" />
-          <PilotLink className="button button--secondary" />
-        </div>
-        <p className="commercial-legend-note">{t('commercial.pilot.contactNote')}</p>
       </div>
     </section>
   );
@@ -603,13 +545,14 @@ function FinalCta() {
   const { t } = useTranslation();
   return (
     <section className="commercial-cta" aria-labelledby="commercial-cta-title">
+      <span className="commercial-shape commercial-shape--ring" aria-hidden="true" />
       <div className="commercial-container">
         <h2 id="commercial-cta-title">{t('commercial.finalCta.title')}</h2>
         <p>{t('commercial.finalCta.body')}</p>
         <div className="commercial-hero__actions">
           <DemoLink className="button" />
-          <PilotLink className="button button--secondary" />
-          <SignInButton className="button button--secondary" />
+          <TalkLink className="button button--secondary commercial-on-dark" />
+          <SignInButton className="button button--secondary commercial-on-dark" />
         </div>
       </div>
     </section>
@@ -617,27 +560,19 @@ function FinalCta() {
 }
 
 export default function CommercialPage() {
-  const { t } = useTranslation();
   return (
     <>
       <Hero />
       <TrustStrip />
-      <section className="commercial-positioning" aria-label={t('commercial.nav.product')}>
-        <div className="commercial-container">
-          <p>{t('commercial.hero.positioning')}</p>
-        </div>
-      </section>
       <Platform />
-      <Gallery />
-      <ProductReel />
-      <Intelligence />
-      <Mobile />
       <Solutions />
+      <Story />
+      <Gallery />
       <Payroll />
       <Services />
+      <Intelligence />
       <Partners />
       <Security />
-      <Pilot />
       <FinalCta />
     </>
   );

@@ -13,7 +13,7 @@ Target: WCAG 2.2 AA. This is an automated and scripted check plus a design revie
 | Reflow | Both journeys: no horizontal scroll at 320, 390 and 640 px | Pass |
 | Text spacing (WCAG 1.4.12) | French journey: line height 1.5, letter spacing 0.12em, word spacing 0.16em, paragraph spacing 2em, no horizontal scroll | Pass after the fix below |
 | Language | `<html lang>` follows the chosen language; the French journey asserts `fr` and the English journey `en` | Pass |
-| Reduced motion | French journey emulates `prefers-reduced-motion: reduce`; the reel does not start | Pass |
+| Reduced motion | Decorative motion is off under `prefers-reduced-motion: reduce`; there is no autoplaying media | Pass |
 | Images | Every real screenshot has descriptive alternative text (more than 60 characters, tested in the ops test) | Pass |
 
 ## Defects found and fixed during verification
@@ -23,9 +23,9 @@ Target: WCAG 2.2 AA. This is an automated and scripted check plus a design revie
 
 ## Design review (not measured by a tool)
 
-1. Status is shown as text next to the badge, never by colour alone.
+1. The page shows no status badges; meaning never depends on colour alone.
 2. Interactive targets are at least 24 px, enforced by the axe `target-size` rule.
-3. Motion runs only under `prefers-reduced-motion: no-preference`, and the reel has a visible play and pause control and a transcript (`docs/COMMERCIAL-REEL-TRANSCRIPT.md`). The reel is silent.
+3. Decorative motion runs only under `prefers-reduced-motion: no-preference`; the page has no video or autoplaying media.
 4. Styles are classes only because the content-security policy forbids inline styles.
 
 ## Not covered

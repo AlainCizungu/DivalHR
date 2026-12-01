@@ -6,104 +6,112 @@
       "locale": "en",
       "viewport": "desktop",
       "width": 1440,
-      "height": 900,
-      "base": "/commercial/en-admin-home-desktop",
+      "height": 836,
+      "base": "/commercial/product-en-admin-home-desktop",
       "widths": [640, 960, 1440],
       "route": "/",
       "role": "admin",
       "masked": false,
-      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)"
+      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)",
+      "framing": "below the application header; cropped from the real capture, not retouched"
     },
     {
       "id": "directory",
       "locale": "en",
       "viewport": "desktop",
       "width": 1440,
-      "height": 900,
-      "base": "/commercial/en-directory-desktop",
+      "height": 836,
+      "base": "/commercial/product-en-directory-desktop",
       "widths": [640, 960, 1440],
       "route": "/admin/people",
       "role": "admin",
       "masked": true,
-      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)"
+      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)",
+      "framing": "below the application header; cropped from the real capture, not retouched"
     },
     {
       "id": "payroll",
       "locale": "en",
       "viewport": "desktop",
       "width": 1440,
-      "height": 900,
-      "base": "/commercial/en-payroll-desktop",
+      "height": 836,
+      "base": "/commercial/product-en-payroll-desktop",
       "widths": [640, 960, 1440],
       "route": "/admin/payroll-preparation",
       "role": "admin",
       "masked": false,
-      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)"
+      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)",
+      "framing": "below the application header; cropped from the real capture, not retouched"
     },
     {
       "id": "employee-mobile",
       "locale": "en",
       "viewport": "mobile",
       "width": 780,
-      "height": 1688,
-      "base": "/commercial/en-employee-mobile-mobile",
+      "height": 1228,
+      "base": "/commercial/product-en-employee-mobile-mobile",
       "widths": [390, 780],
       "route": "/",
       "role": "employee",
       "masked": false,
-      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)"
+      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)",
+      "framing": "below the application header; cropped from the real capture, not retouched"
     },
     {
       "id": "admin-home",
       "locale": "fr",
       "viewport": "desktop",
       "width": 1440,
-      "height": 900,
-      "base": "/commercial/fr-admin-home-desktop",
+      "height": 836,
+      "base": "/commercial/product-fr-admin-home-desktop",
       "widths": [640, 960, 1440],
       "route": "/",
       "role": "admin",
       "masked": false,
-      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)"
+      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)",
+      "framing": "below the application header; cropped from the real capture, not retouched"
     },
     {
       "id": "directory",
       "locale": "fr",
       "viewport": "desktop",
       "width": 1440,
-      "height": 900,
-      "base": "/commercial/fr-directory-desktop",
+      "height": 836,
+      "base": "/commercial/product-fr-directory-desktop",
       "widths": [640, 960, 1440],
       "route": "/admin/people",
       "role": "admin",
       "masked": true,
-      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)"
+      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)",
+      "framing": "below the application header; cropped from the real capture, not retouched"
     },
     {
       "id": "payroll",
       "locale": "fr",
       "viewport": "desktop",
       "width": 1440,
-      "height": 900,
-      "base": "/commercial/fr-payroll-desktop",
+      "height": 836,
+      "base": "/commercial/product-fr-payroll-desktop",
       "widths": [640, 960, 1440],
       "route": "/admin/payroll-preparation",
       "role": "admin",
       "masked": false,
-      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)"
+      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)",
+      "framing": "below the application header; cropped from the real capture, not retouched"
     },
     {
       "id": "employee-mobile",
       "locale": "fr",
       "viewport": "mobile",
       "width": 780,
-      "height": 1688,
-      "base": "/commercial/fr-employee-mobile-mobile",
+      "height": 1228,
+      "base": "/commercial/product-fr-employee-mobile-mobile",
       "widths": [390, 780],
       "route": "/",
       "role": "employee",
       "masked": false,
-      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)"
+      "fixture": "hr-dev synthetic acceptance accounts (tenant administrator, employee)",
+      "framing": "below the application header; cropped from the real capture, not retouched"
     }
   ]
 }

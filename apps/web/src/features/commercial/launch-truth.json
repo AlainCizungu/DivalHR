@@ -729,5 +729,35 @@
         "review": "A native-app story is scheduled."
       }
     }
-  ]
+  ],
+  "socialProfiles": {
+    "note": "A network appears in the public footer only when a verified HTTPS profile URL is configured in apps/web/src/features/commercial/social.tsx (SOCIAL_PROFILES). Until then it is omitted and listed here.",
+    "networks": [
+      {
+        "id": "linkedin",
+        "verifiedUrl": null,
+        "review": "The owner confirms the official DivalHR profile on this network and supplies its HTTPS URL."
+      },
+      {
+        "id": "x",
+        "verifiedUrl": null,
+        "review": "The owner confirms the official DivalHR profile on this network and supplies its HTTPS URL."
+      },
+      {
+        "id": "facebook",
+        "verifiedUrl": null,
+        "review": "The owner confirms the official DivalHR profile on this network and supplies its HTTPS URL."
+      },
+      {
+        "id": "instagram",
+        "verifiedUrl": null,
+        "review": "The owner confirms the official DivalHR profile on this network and supplies its HTTPS URL."
+      },
+      {
+        "id": "youtube",
+        "verifiedUrl": null,
+        "review": "The owner confirms the official DivalHR profile on this network and supplies its HTTPS URL."
+      }
+    ]
+  }
 }

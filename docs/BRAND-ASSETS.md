@@ -4,6 +4,10 @@ The public commercial page (LAUNCH-004, Issue #228; originally UI-002, Issue #63
 
 **Trademarks belong to their respective owners.** A logo shows product compatibility or ecosystem context only; the page states, in English and French, that a logo does not mean a commercial partnership or endorsement, and no integration is shown as connected without a real production connection (see `docs/COMMERCIAL-LAUNCH-TRUTH.md`). Use of each mark remains subject to business and legal review before a production launch (UI2-5).
 
+## Team image (LAUNCH-004B, Issue #240)
+
+The public page shows the founder-approved team image `team-human-centered-hr-*` (source kept in `docs/assets/commercial/modern-african-team-human-centered-hr.png`). It is used exactly as supplied and must not be regenerated, restyled or recropped. It is illustrative: never captioned as a customer, a testimonial or a claim.
+
 ## Rules
 
 - Marks keep their aspect ratio and their brand colour. They are never recoloured for a theme; they sit on a light tile in both themes and stay smaller than the DivalHR brand.

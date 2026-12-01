@@ -52,13 +52,17 @@ test('the closed status catalogue is exactly four statuses with distinct English
   assert.equal(data.statuses.PLANNED.fr, 'Prévu');
 });
 
-test('commercial locale status labels equal the source labels in both languages', () => {
+test('the public copy carries no status, pilot, preview or environment language in either language (LAUNCH-004B)', () => {
+  const PUBLIC_FORBIDDEN =
+    /pilot|pilote|bêta|\bbeta\b|preview|aperçu|coming soon|bientôt disponible|roadmap|feuille de route|test environment|environnement de test|PILOT_AVAILABLE|CONFIGURATION_REQUIRED|PARTNER_REQUIRED|(?<![A-Za-zÀ-ÿ])PLANNED|backlog|release/iu;
   for (const lang of ['en', 'fr']) {
     const commercial = localeCommercial(lang);
-    if (!commercial) continue; // before the page copy exists
-    for (const status of STATUSES) {
-      assert.equal(commercial.status?.[status], data.statuses[status][lang], `${lang} ${status}`);
-    }
+    if (!commercial) continue;
+    assert.equal(commercial.status, undefined, `${lang}: no status labels in the public copy`);
+    assert.equal(commercial.badge, undefined, `${lang}: no badge copy`);
+    // The legal documents are separate pages; the anonymous landing copy is everything else.
+    const { legal, ...landing } = commercial;
+    assert.doesNotMatch(JSON.stringify(landing), PUBLIC_FORBIDDEN, `${lang}: landing copy`);
   }
 });
 
@@ -221,11 +225,36 @@ test('the commercial locale has the same keys in English and French and no copie
     'footer.contact',
     'footer.tagline',
     'footer.copyright',
+    'ai.kicker',
+    'footer.solutions',
+    'social.networks.linkedin',
+    'social.networks.x',
+    'social.networks.facebook',
+    'social.networks.instagram',
+    'social.networks.youtube',
     'integrations.entries.whatsapp',
   ]);
   for (const [key, text] of e) {
     if (SAME_IN_BOTH.has(key) || text.length < 4) continue;
     assert.notEqual(f.get(key), text, `commercial.${key}: French equals English`);
+  }
+});
+
+test('social profiles: every unverified network is listed as a gap and omitted from the footer (LAUNCH-004B)', () => {
+  const source = readFileSync(join(ROOT, 'apps/web/src/features/commercial/social.tsx'), 'utf8');
+  const gaps = readFileSync(GAPS_DOC, 'utf8');
+  assert.deepEqual(
+    data.socialProfiles.networks.map((n) => n.id),
+    ['linkedin', 'x', 'facebook', 'instagram', 'youtube'],
+  );
+  for (const network of data.socialProfiles.networks) {
+    const configured = new RegExp(`^\\s+${network.id}: '(https://[^']+)',`, 'mu').exec(source);
+    assert.equal(
+      configured?.[1] ?? null,
+      network.verifiedUrl,
+      `${network.id}: source and truth agree`,
+    );
+    if (!network.verifiedUrl) assert.match(gaps, new RegExp(`\\| ${network.id} \\| none \\|`, 'u'));
   }
 });
 

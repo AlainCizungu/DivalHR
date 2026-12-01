@@ -84,6 +84,27 @@ export function renderGaps(data) {
       `| \`${c.id}\` | ${c.status} | ${cell(c.dependency)} | ${g.party} | ${cell(c.nextIssue)} | ${yes(g.blocks.pilot)} | ${yes(g.blocks.production)} | ${yes(g.blocks.partner)} | ${yes(g.blocks.marketing)} | ${cell(g.review)} | EN: ${cell(c.en)} FR: ${cell(c.fr)} |`,
     );
   }
+  const social = data.socialProfiles;
+  if (social) {
+    lines.push(
+      '',
+      '## Social profiles (LAUNCH-004B, Issue #240)',
+      '',
+      social.note,
+      '',
+      '| Network | Verified HTTPS profile | Shown in the footer | Review condition |',
+      '| --- | --- | --- | --- |',
+    );
+    for (const n of social.networks) {
+      lines.push(
+        `| ${n.id} | ${n.verifiedUrl ?? 'none'} | ${n.verifiedUrl ? 'yes' : 'no (omitted)'} | ${cell(n.review)} |`,
+      );
+    }
+    lines.push(
+      '',
+      'To add a network: set its URL in `SOCIAL_PROFILES` (one line) and in `socialProfiles` of the source, then run `node scripts/ops/commercial-docs.mjs --write`.',
+    );
+  }
   lines.push('');
   return lines.join('\n');
 }
