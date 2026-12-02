@@ -1,0 +1,55 @@
+/* DivalHR sign-in theme (LAUNCH-003 E3). Tokens only over keycloak.v2: no layout is replaced, so
+   Keycloak's focus handling, form semantics and responsive behaviour are kept. Reflow holds at 320 px. */
+:root {
+  --pf-v5-global--primary-color--100: #5a3fd0;
+  --pf-v5-global--primary-color--200: #4b2fb8;
+  --pf-v5-global--link--Color: #4b2fb8;
+  --pf-v5-global--link--Color--hover: #35208f;
+  --pf-v5-global--BorderRadius--sm: 8px;
+}
+body,
+.pf-v5-c-login {
+  background: #f6f5fb;
+}
+.pf-v5-c-login__container {
+  max-width: 100%;
+}
+.pf-v5-c-login__main {
+  border-radius: 12px;
+  border-top: 4px solid #6d4de6;
+  box-shadow: 0 8px 28px rgba(35, 25, 80, 0.12);
+}
+.pf-v5-c-button.pf-m-primary {
+  background-color: #5a3fd0;
+  color: #fff;
+}
+.pf-v5-c-button.pf-m-primary:hover,
+.pf-v5-c-button.pf-m-primary:focus {
+  background-color: #4b2fb8;
+}
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid #1b1464;
+  outline-offset: 2px;
+}
+.pf-v5-c-alert__title,
+.pf-v5-c-helper-text__item-text {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .pf-v5-c-login__main {
+    border-radius: 0;
+  }
+  .pf-v5-c-login__main-body,
+  .pf-v5-c-login__main-header {
+    padding-inline: 1rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

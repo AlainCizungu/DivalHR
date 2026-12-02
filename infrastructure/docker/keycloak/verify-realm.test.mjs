@@ -252,6 +252,11 @@ test('each misconfiguration fails its rule', async () => {
     ['brute-force-protection', (r) => (r.permanentLockout = true)],
     ['locales-and-messages', (r) => delete r.localizationTexts.fr.divalhrMfaEnrollmentRequired],
     ['login-and-admin-events', (r) => (r.adminEventsDetailsEnabled = true)],
+    ['sign-in-theme-and-recovery', (r) => delete r.loginTheme],
+    ['sign-in-theme-and-recovery', (r) => (r.registrationAllowed = true)],
+    ['sign-in-theme-and-recovery', (r) => (r.resetPasswordAllowed = false)],
+    ['sign-in-theme-and-recovery', (r) => (r.actionTokenGeneratedByUserLifespan = 86400)],
+    ['sign-in-theme-and-recovery', (r) => delete r.localizationTexts.fr.divalhrSignInFailed],
   ];
   for (const [rule, mutate] of cases) {
     const all = await results(mutate);

@@ -53,6 +53,8 @@ services:
       KC_SPI_REALM_RESTAPI_EXTENSION__DIVALHR_PROVISIONING__WEB_REDIRECT_URI: http://localhost:${WEB_PORT:-5173}/auth/callback
     volumes:
       - ./keycloak/realm-divalhr-dev.json:/opt/keycloak/data/import/realm-divalhr-dev.json:ro
+      # LAUNCH-003 E3: edit the theme and reload; start-dev serves it uncached.
+      - ./keycloak/themes/divalhr:/opt/keycloak/themes/divalhr:ro
     # Loopback only (Issue #27): the development realm accepts plain HTTP (sslRequired: none),
     # so it must never be reachable from the network. The Core API uses keycloak:8080 inside the
     # Compose network, which this binding does not affect.

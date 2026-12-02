@@ -666,6 +666,14 @@ Extends UI-003: the public landing page and the role homes say truthfully what D
 - **Prerequisites (operator, outside Git).** AWS account and region, DNS and ACM for the three names, the e-mail provider with SPF/DKIM/DMARC and credentials, the confirmed alarm destination, a host image with the required tools, and a build machine. See `docs/OPS-PRODUCTION.md` section 2.
 - **Not included:** real customer onboarding, retention policy activation, the DRC statutory pack, real payment or partner integrations, native apps, AI decisions, multi-region or high availability, an SLA or certification, LAUNCH-003, and Issues #173 and #211.
 
+### LAUNCH-003 Commercial onboarding, free evaluation and sign-on journey
+
+**Issue #242. In review (draft PR, one branch `feature/242-launch-003-onboarding`); not deployed.** ADR 0050. AWS execution and live acceptance are blocked pending billing investigation and account reinstatement.
+
+- **Outcome.** An approved DRC-only country coverage block; a free-evaluation request journey (`/evaluation`, `POST /api/v1/public/evaluation-requests`) that records a lead and creates no tenant, account or invitation; a branded bilingual `divalhr` Keycloak sign-in theme; development-realm password recovery with generic failures and 15-minute single-use links; safe next steps on unusable invitation links.
+- **Evidence in CI.** Java integration and error-code tests, `scripts/ops/country-coverage.test.mjs`, `infrastructure/docker/keycloak/{theme,verify-realm}.test.mjs`, component and Playwright tests.
+- **Boundary.** `infrastructure/production/` and `ops/production/` unchanged; the production realm change is a documented follow-up.
+
 ### OPS-PROD-001 Read-only us-east-1 production preflight
 
 **Issue #233. Merged (PR #234, merge commit `06374812b3ae19f9f31582161f168ff6c062b915`, tree equal to the approved head `0a04e2d71821af9804aeb34ccf38714ba4ccfd4e`); the authorized read-only run on that commit found 11 blockers (hosted zone, certificate, SES sandbox, identity, DKIM, SPF, DMARC, AMI, ECR quota unreadable, SES sending quota, Terraform inputs). Nothing is provisioned or deployed.** Follows the merged LAUNCH-002 environment (ADR 0048). No migration, no API change, no product behaviour.

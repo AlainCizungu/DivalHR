@@ -24,6 +24,8 @@ RUN test -n "${PROVISIONING_JAR_SHA256}" \
 
 FROM quay.io/keycloak/keycloak:26.7.4@sha256:82a77884f3af238beab1e7afd63b5f530e1b5c0590bd7aa60b40a40463e29b2c
 COPY --from=verify /verified/divalhr-provisioning.jar /opt/keycloak/providers/divalhr-provisioning.jar
+# LAUNCH-003 E3: the DivalHR sign-in theme (extends keycloak.v2; static files, no build step).
+COPY infrastructure/docker/keycloak/themes/divalhr /opt/keycloak/themes/divalhr
 # Pre-builds the server with the provider. `start-dev` re-augments on its own; production starts
 # with `start --optimized` after its own `kc.sh build` options (Keycloak README, production checklist).
 # Default: the development build (start-dev). The OPS-001 test environment passes production-mode

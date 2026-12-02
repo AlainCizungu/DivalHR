@@ -396,6 +396,23 @@ export const RULES = [
       ),
   ],
   [
+    // LAUNCH-003 E3/E4: the DivalHR sign-in theme, self-service recovery without self-registration,
+    // short-lived single-use links, and one generic failure text in both languages (no enumeration).
+    'sign-in-theme-and-recovery',
+    (s) =>
+      s.realm.loginTheme === 'divalhr' &&
+      s.realm.registrationAllowed === false &&
+      s.realm.resetPasswordAllowed === true &&
+      Number.isInteger(s.realm.actionTokenGeneratedByUserLifespan) &&
+      s.realm.actionTokenGeneratedByUserLifespan > 0 &&
+      s.realm.actionTokenGeneratedByUserLifespan <= 900 &&
+      ['fr', 'en'].every(
+        (locale) =>
+          typeof s.messages[locale]?.divalhrSignInFailed === 'string' &&
+          s.messages[locale].divalhrSignInFailed.trim() !== '',
+      ),
+  ],
+  [
     'invitation-groups-least-privilege',
     (s) =>
       Object.entries(INVITATION_GROUPS).every(([name, expected]) => {
