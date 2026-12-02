@@ -5,7 +5,7 @@ import { expectAccessible } from './support';
  * LAUNCH-004 / LAUNCH-004B (Issues #228, #240): exactly two browser journeys for the public page.
  *  1. An English prospective employer: no status or environment language, the sections, a real
  *     product screenshot, the team image with the early-access invitation, the payroll limitation,
- *     the demo call to action (a plain business e-mail link: DivalHR stores nothing), the footer,
+ *     the demo and free-evaluation calls to action (links into the request flow; the page itself stores nothing), the footer,
  *     keyboard use, accessibility and reflow.
  *  2. A French prospective partner: salary advances and the partner network with the lending
  *     disclaimer, the partner application and back without losing the language, accessibility and
@@ -179,11 +179,13 @@ test('English prospective employer: clean positioning, real product, team image,
   );
   await expect(payroll).not.toContainText(/pays every|fully compliant|instant/iu);
 
-  // Request a demo: a plain business e-mail link. No form, no field, no request carrying prospect data.
+  // Request a demo and Start a free evaluation open the one request flow with their intent (LAUNCH-003).
+  // The landing page itself has no form, no field and sends no request carrying prospect data.
   const demo = page.getByRole('link', { name: 'Request a demo' }).first();
-  await expect(demo).toHaveAttribute(
+  await expect(demo).toHaveAttribute('href', '/evaluation?intent=demo');
+  await expect(page.getByTestId('commercial-evaluation-cta').first()).toHaveAttribute(
     'href',
-    'mailto:contact@dival.ai?subject=DivalHR%20demonstration%20request',
+    '/evaluation?intent=evaluation',
   );
   await expect(page.locator('main form, main input, main textarea')).toHaveCount(0);
   expect(requests.filter((request) => !request.startsWith('GET '))).toEqual([]);

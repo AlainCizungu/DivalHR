@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { useAuth } from '../../auth/AuthProvider';
 import { BrandMark, LanguageSwitcher, Wordmark } from '../../shell/controls';
 import { Icon } from '../../ui/Icon';
+import { evaluationPath, type Intent } from '../evaluation/evaluation';
 import './commercial.css';
 import { applyPageMeta } from './metadata';
 import { appUrl, AppLink, onPublicOrigin } from './origins';
@@ -51,12 +52,50 @@ export function SignInButton({ className }: { className: string }) {
   );
 }
 
-export function DemoLink({ className }: { className: string }) {
+/** LAUNCH-003 (E2): every conversion call to action opens the one request flow with its intent. */
+function IntentLink({
+  className,
+  intent,
+  labelKey,
+  testId,
+}: {
+  className: string;
+  intent: Intent;
+  labelKey: string;
+  testId?: string;
+}) {
   const { t } = useTranslation();
   return (
-    <a className={className} href={contactHref(t('commercial.cta.demoSubject'))}>
-      {t('commercial.cta.demo')}
-    </a>
+    <AppLink className={className} to={evaluationPath(intent)} data-testid={testId}>
+      {t(labelKey)}
+    </AppLink>
+  );
+}
+
+export function DemoLink({ className }: { className: string }) {
+  return <IntentLink className={className} intent="DEMO" labelKey="commercial.cta.demo" />;
+}
+
+export function EvaluationLink({ className }: { className: string }) {
+  return (
+    <IntentLink
+      className={className}
+      intent="EVALUATION"
+      labelKey="commercial.cta.evaluation"
+      testId="commercial-evaluation-cta"
+    />
+  );
+}
+
+/** LAUNCH-003 (E1): the honest alternative to an unsupported coverage claim. */
+export function AvailabilityLink({ className }: { className: string }) {
+  return (
+    <IntentLink
+      className={className}
+      intent="AVAILABILITY"
+      labelKey="commercial.cta.availability"
+      testId="commercial-availability-cta"
+    />
   );
 }
 

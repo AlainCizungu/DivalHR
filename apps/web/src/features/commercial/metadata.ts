@@ -1,3 +1,4 @@
+import { servedCountries } from './coverage';
 import { canonicalOrigin } from './origins';
 
 /**
@@ -36,7 +37,7 @@ function setLink(rel: string, href: string) {
   element.setAttribute('href', href);
 }
 
-export function structuredData(origin: string, description: string) {
+export function structuredData(origin: string, description: string, locale: 'en' | 'fr' = 'en') {
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -54,6 +55,11 @@ export function structuredData(origin: string, description: string) {
         inLanguage: ['en', 'fr'],
         description,
         url: origin,
+        // LAUNCH-003 (E1): only countries approved in country-coverage.json, never a regional claim.
+        areaServed: servedCountries().map((country) => ({
+          '@type': 'Country',
+          name: country.name[locale],
+        })),
       },
     ],
   };
@@ -86,7 +92,7 @@ export function applyPageMeta(meta: PageMeta): () => void {
     script.type = 'application/ld+json';
     document.head.appendChild(script);
   }
-  script.textContent = JSON.stringify(structuredData(origin, meta.description));
+  script.textContent = JSON.stringify(structuredData(origin, meta.description, meta.locale));
   return () => {
     document.title = previousTitle;
   };

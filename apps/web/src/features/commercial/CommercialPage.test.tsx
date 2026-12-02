@@ -88,9 +88,7 @@ describe.each(['en', 'fr'] as const)('commercial page (%s)', (locale) => {
     }
     const row = header.querySelector('.commercial-header__row') as HTMLElement;
     const demo = within(row).getByRole<HTMLAnchorElement>('link', { name: c.cta.demo });
-    expect(demo.getAttribute('href')).toBe(
-      `mailto:contact@dival.ai?subject=${encodeURIComponent(c.cta.demoSubject)}`,
-    );
+    expect(demo.getAttribute('href')).toBe('/evaluation?intent=demo');
     expect(within(row).getByRole('button', { name: c.nav.signIn })).toBeInTheDocument();
     expect(
       within(row).getByRole('button', { name: locale === 'fr' ? 'Français' : 'English' }),
@@ -106,6 +104,43 @@ describe.each(['en', 'fr'] as const)('commercial page (%s)', (locale) => {
     await user.keyboard('{Escape}');
     expect(menu).toHaveAttribute('hidden');
     expect(toggle).toHaveFocus();
+  });
+
+  it('offers the free evaluation in the hero and at the final call to action, beside Request a demo, into one flow', async () => {
+    await renderPage(locale);
+    const main = screen.getByRole('main');
+    const evaluation = within(main).getAllByRole<HTMLAnchorElement>('link', {
+      name: c.cta.evaluation,
+    });
+    expect(evaluation).toHaveLength(2);
+    for (const link of evaluation)
+      expect(link.getAttribute('href')).toBe('/evaluation?intent=evaluation');
+    const hero = document.querySelector('.commercial-hero') as HTMLElement;
+    expect(within(hero).getByRole('link', { name: c.cta.evaluation })).toBeInTheDocument();
+    expect(within(hero).getByRole('link', { name: c.cta.demo })).toBeInTheDocument();
+    const final = screen
+      .getByRole('heading', { level: 2, name: c.finalCta.title })
+      .closest('section') as HTMLElement;
+    expect(within(final).getByRole('link', { name: c.cta.evaluation })).toBeInTheDocument();
+    expect(within(final).getByRole('link', { name: c.cta.demo })).toBeInTheDocument();
+  });
+
+  it('shows honest country availability: guided onboarding, payroll not yet available, and an availability request for every other country', async () => {
+    await renderPage(locale);
+    const section = screen.getByTestId('commercial-coverage');
+    expect(within(section).getByRole('heading', { level: 2 })).toHaveTextContent(c.coverage.title);
+    const cards = section.querySelectorAll('[data-country]');
+    expect([...cards].map((card) => card.getAttribute('data-country'))).toEqual(['CD', 'other']);
+    const drc = section.querySelector('[data-country="CD"]') as HTMLElement;
+    expect(drc.dataset.coreHr).toBe('CONTROLLED_ONBOARDING');
+    expect(drc.dataset.payroll).toBe('NOT_YET_AVAILABLE');
+    expect(drc.textContent).toContain(c.coverage.payrollCore);
+    const ask = within(section).getByRole<HTMLAnchorElement>('link', { name: c.cta.availability });
+    expect(ask.getAttribute('href')).toBe('/evaluation?intent=availability');
+    expect(within(section).getByTestId('commercial-coverage-disclosure')).toHaveTextContent(
+      c.coverage.disclosure,
+    );
+    for (const claim of CLAIMS) expect(section.textContent).not.toMatch(claim);
   });
 
   it('maps every public claim to a truth record and never renders a planned-only capability', async () => {
@@ -246,7 +281,7 @@ describe.each(['en', 'fr'] as const)('commercial page (%s)', (locale) => {
       '/#services',
       '/#partners',
       '/#security',
-      `mailto:contact@dival.ai?subject=${encodeURIComponent(c.cta.demoSubject)}`,
+      '/evaluation?intent=demo',
       'mailto:contact@dival.ai',
       '/partners/apply',
       '/legal/privacy',
@@ -293,6 +328,17 @@ describe.each(['en', 'fr'] as const)('commercial page (%s)', (locale) => {
     expect(JSON.stringify(data)).not.toMatch(
       /aggregateRating|offers|review|price|award|telephone|address/u,
     );
+    // LAUNCH-003 (E1): the structured data names only the approved country, in the page language.
+    expect(
+      (data['@graph'][1] as unknown as { areaServed: { '@type': string; name: string }[] })
+        .areaServed,
+    ).toEqual([
+      {
+        '@type': 'Country',
+        name:
+          locale === 'en' ? 'Democratic Republic of the Congo' : 'République démocratique du Congo',
+      },
+    ]);
   });
 
   it('has no accessibility violations that a DOM-only check can find', async () => {

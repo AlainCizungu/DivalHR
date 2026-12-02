@@ -74,6 +74,7 @@ import { CataloguePage } from '../features/partners/CataloguePage';
 import { PartnerAccountDetailPage } from '../features/partners/PartnerAccountDetailPage';
 import { PartnerAccountsPage } from '../features/partners/PartnerAccountsPage';
 import { PartnerProductPage } from '../features/partners/PartnerProductPage';
+import { EvaluationRequestPage } from '../features/evaluation/EvaluationRequestPage';
 import { PartnerApplyPage } from '../features/partners/PartnerApplyPage';
 import { LegalPage } from '../features/commercial/LegalPage';
 import { MyReferralDetailPage } from '../features/partners/MyReferralDetailPage';
@@ -793,6 +794,13 @@ export const ROUTES: AppRoute[] = [
   },
   { path: '/invitation', element: <AcceptInvitationPage />, frame: 'public' },
   { path: '/partners/apply', element: <PartnerApplyPage />, frame: 'public' },
+  // LAUNCH-003: the one evaluation, demonstration and availability request flow.
+  {
+    path: '/evaluation',
+    element: <EvaluationRequestPage />,
+    frame: 'public',
+    anonymousFrame: 'landing',
+  },
   // LAUNCH-004: pilot documents, shown in the commercial frame to anonymous visitors.
   { path: '/legal/privacy', element: <LegalPage kind="privacy" />, anonymousFrame: 'landing' },
   { path: '/legal/terms', element: <LegalPage kind="terms" />, anonymousFrame: 'landing' },

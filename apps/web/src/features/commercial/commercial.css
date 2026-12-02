@@ -1361,3 +1361,52 @@ html:has(.commercial) {
     font-size: 1.05rem;
   }
 }
+
+/* LAUNCH-003 (E1): country availability */
+.commercial-coverage__cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--dv-space-4);
+  margin: 0 0 var(--dv-space-5);
+  padding: 0;
+  list-style: none;
+}
+
+.commercial-coverage__card {
+  padding: var(--dv-space-5);
+  border: 1px solid var(--dv-color-border, rgb(0 0 0 / 12%));
+  border-radius: var(--dv-radius-lg);
+  background: var(--dv-color-surface, #fff);
+}
+
+.commercial-coverage__card h3 {
+  margin: 0 0 var(--dv-space-3);
+}
+
+.commercial-coverage__card dl {
+  display: grid;
+  gap: var(--dv-space-4);
+  margin: 0;
+}
+
+.commercial-coverage__card dt {
+  font-weight: 600;
+}
+
+.commercial-coverage__card dd {
+  display: grid;
+  gap: var(--dv-space-1);
+  margin: 0;
+}
+
+.commercial-coverage__card--other {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dv-space-3);
+}
+
+@media (width <= 720px) {
+  .commercial-coverage__cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

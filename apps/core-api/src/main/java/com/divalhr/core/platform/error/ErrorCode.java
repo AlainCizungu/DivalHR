@@ -915,6 +915,14 @@ public enum ErrorCode {
   PARTNER_APPLICATION_DUPLICATE(HttpStatus.CONFLICT),
   /** MVP-120D: the applicant did not acknowledge the submission and consent statement. */
   PARTNER_APPLICATION_CONSENT_REQUIRED(HttpStatus.BAD_REQUEST),
+  /** LAUNCH-003: the evaluation request is malformed, incomplete or outside the closed lists. */
+  EVALUATION_REQUEST_INVALID(HttpStatus.BAD_REQUEST),
+  /** LAUNCH-003: too many evaluation requests from this client or work e-mail. */
+  EVALUATION_REQUEST_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
+  /** LAUNCH-003: the idempotency key was already used with different input. */
+  EVALUATION_REQUEST_IDEMPOTENCY_REUSED(HttpStatus.CONFLICT),
+  /** LAUNCH-003: the visitor did not acknowledge the privacy and consent statement. */
+  EVALUATION_REQUEST_CONSENT_REQUIRED(HttpStatus.BAD_REQUEST),
   /** MVP-120E: the application is not exactly approved for onboarding. */
   PARTNER_SOURCE_APPLICATION_NOT_APPROVED(HttpStatus.CONFLICT),
   /**

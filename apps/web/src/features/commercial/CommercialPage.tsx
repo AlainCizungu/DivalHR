@@ -1,6 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import { Icon, type IconName } from '../../ui/Icon';
-import { DemoLink, SignInButton, TalkLink } from './CommercialFrame';
+import {
+  AvailabilityLink,
+  DemoLink,
+  EvaluationLink,
+  SignInButton,
+  TalkLink,
+} from './CommercialFrame';
+import { COVERAGE_COUNTRIES, coreHrLabel, payrollLabel } from './coverage';
 import { Gallery, HeroShot, TeamPicture } from './CommercialMedia';
 import { INTEGRATION_GROUPS, type IntegrationEntry } from './integrations';
 import { AppLink } from './origins';
@@ -135,7 +142,8 @@ function Hero() {
           <h1 id="commercial-hero-title">{t('commercial.hero.title')}</h1>
           <p className="commercial-hero__body">{t('commercial.hero.body')}</p>
           <div className="commercial-hero__actions">
-            <DemoLink className="button" />
+            <EvaluationLink className="button" />
+            <DemoLink className="button button--secondary commercial-on-dark" />
             <a className="button button--secondary commercial-on-dark" href="#product">
               {t('commercial.cta.explore')}
             </a>
@@ -541,6 +549,71 @@ function Security() {
   );
 }
 
+function Coverage() {
+  const { t, i18n } = useTranslation();
+  const lang = langOf(i18n.resolvedLanguage);
+  return (
+    <section
+      id="coverage"
+      className="commercial-section commercial-coverage"
+      aria-labelledby="commercial-coverage-title"
+      tabIndex={-1}
+      data-testid="commercial-coverage"
+    >
+      <div className="commercial-container">
+        <div className="commercial-heading">
+          <Kicker>{t('commercial.coverage.kicker')}</Kicker>
+          <h2 id="commercial-coverage-title">{t('commercial.coverage.title')}</h2>
+          <p className="commercial-lead">{t('commercial.coverage.intro')}</p>
+        </div>
+        <ul className="commercial-coverage__cards">
+          {COVERAGE_COUNTRIES.map((country) => (
+            <li
+              key={country.code}
+              className="commercial-coverage__card"
+              data-country={country.code}
+              data-core-hr={country.coreHr}
+              data-payroll={country.payroll}
+            >
+              <h3>{country.name[lang]}</h3>
+              <dl>
+                <div data-capability={country.coreHrCapabilities[1]}>
+                  <dt>{t('commercial.coverage.coreHr')}</dt>
+                  <dd>
+                    <strong>{coreHrLabel(country.coreHr, lang)}</strong>
+                    <span>{t('commercial.coverage.coreHrNote')}</span>
+                  </dd>
+                </div>
+                <div data-capability={country.payrollCapability}>
+                  <dt>{t('commercial.coverage.payroll')}</dt>
+                  <dd>
+                    <strong>{payrollLabel(country.payroll, lang)}</strong>
+                    <span>{t('commercial.coverage.payrollCore')}</span>
+                  </dd>
+                </div>
+              </dl>
+            </li>
+          ))}
+          <li
+            className="commercial-coverage__card commercial-coverage__card--other"
+            data-country="other"
+          >
+            <h3>{t('commercial.coverage.otherTitle')}</h3>
+            <p>{t('commercial.coverage.otherBody')}</p>
+            <p>
+              <AvailabilityLink className="button" />
+            </p>
+          </li>
+        </ul>
+        <p className="commercial-disclosure" data-testid="commercial-coverage-disclosure">
+          <Icon name="info" />
+          {t('commercial.coverage.disclosure')}
+        </p>
+      </div>
+    </section>
+  );
+}
+
 function FinalCta() {
   const { t } = useTranslation();
   return (
@@ -550,7 +623,8 @@ function FinalCta() {
         <h2 id="commercial-cta-title">{t('commercial.finalCta.title')}</h2>
         <p>{t('commercial.finalCta.body')}</p>
         <div className="commercial-hero__actions">
-          <DemoLink className="button" />
+          <EvaluationLink className="button" />
+          <DemoLink className="button button--secondary commercial-on-dark" />
           <TalkLink className="button button--secondary commercial-on-dark" />
           <SignInButton className="button button--secondary commercial-on-dark" />
         </div>
@@ -573,6 +647,7 @@ export default function CommercialPage() {
       <Intelligence />
       <Partners />
       <Security />
+      <Coverage />
       <FinalCta />
     </>
   );
