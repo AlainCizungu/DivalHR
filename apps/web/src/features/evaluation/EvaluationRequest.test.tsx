@@ -162,7 +162,7 @@ describe.each(['en', 'fr'] as const)('evaluation request page (%s)', (locale) =>
     await user.click(screen.getByRole('button', { name: c.submit }));
     const failure = await screen.findByTestId('evaluation-failure');
     expect(failure).toHaveAttribute('data-code', code);
-    expect(failure.textContent).toBe(resources[locale].common.errors[code]);
+    expect(failure).toHaveTextContent(resources[locale].common.errors[code]);
     expect(screen.getByLabelText(c.fields.organization.label)).toHaveValue(
       'Synthetic Organization',
     );

@@ -293,9 +293,7 @@ export function CommercialFrame({ children }: { children: ReactNode }) {
               </h2>
               <ul className="commercial-footer__links">
                 <li>
-                  <a href={contactHref(t('commercial.cta.demoSubject'))}>
-                    {t('commercial.footer.demo')}
-                  </a>
+                  <IntentLink className="" intent="DEMO" labelKey="commercial.footer.demo" />
                 </li>
                 <li>
                   <a href={`mailto:${CONTACT_EMAIL}`}>{t('commercial.footer.contact')}</a>

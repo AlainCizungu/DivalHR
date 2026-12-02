@@ -346,6 +346,12 @@
     <Bug pattern="CT_CONSTRUCTOR_THROW"/>
     <Class name="~com\.divalhr\.core\.integrations\.partner\.Partner(EmailLimiter|Crypto)"/>
   </Match>
+  <!-- LAUNCH-003: the evaluation-request limiter validates its property in the constructor and fails
+       closed at startup, exactly like the partner limiter above. -->
+  <Match>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    <Class name="com.divalhr.core.integrations.evaluation.EvaluationEmailLimiter"/>
+  </Match>
   <!-- MVP-120E: the partner account and catalogue bodies and the repository row are immutable records
        built for one response (or one transaction) and never shared, cached or mutated; their lists and
        maps are not copied, which is the same shape as the other response bodies. -->

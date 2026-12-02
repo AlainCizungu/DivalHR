@@ -85,7 +85,11 @@ test('French visitor: the demo intent is kept, validation is French, and the for
   page,
 }) => {
   await page.goto('/?lang=fr');
-  await page.getByRole('main').getByRole('link', { name: 'Demander une démo' }).first().click();
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: 'Demander une démonstration' })
+    .first()
+    .click();
   await expect(page).toHaveURL(/\/evaluation\?intent=demo$/u);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Demander une démo');
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');

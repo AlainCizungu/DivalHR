@@ -202,6 +202,7 @@ describe('navigation and route registry consistency', () => {
         '/me/contracts/:contractId',
         '/invitation',
         '/partners/apply',
+        '/evaluation',
         '/legal/privacy',
         '/legal/terms',
         '/legal/accessibility',
@@ -210,10 +211,11 @@ describe('navigation and route registry consistency', () => {
     );
   });
 
-  it('marks only the invitation, the partner application and the sign-in callback as public flows', () => {
+  it('marks only the invitation, the partner application, the evaluation request and the sign-in callback as public flows', () => {
     expect(ROUTES.filter((route) => route.frame === 'public').map((route) => route.path)).toEqual([
       '/invitation',
       '/partners/apply',
+      '/evaluation',
       '/auth/callback',
     ]);
   });
