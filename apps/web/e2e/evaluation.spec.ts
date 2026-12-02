@@ -84,7 +84,8 @@ test('English visitor: Start a free evaluation reaches one flow, stores one encr
 test('French visitor: the demo intent is kept, validation is French, and the form reflows at 320, 390 and 640 px', async ({
   page,
 }) => {
-  await page.goto('/?lang=fr');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Français', exact: true }).first().click();
   await page
     .getByRole('main')
     .getByRole('link', { name: 'Demander une démonstration' })

@@ -964,6 +964,14 @@ public enum ErrorCode {
   PARTNER_REFERRAL_IDEMPOTENCY_REUSED(HttpStatus.CONFLICT),
   /** MVP-120F: too many referral requests. */
   PARTNER_REFERRAL_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
+  /** LAUNCH-003: the evaluation request is malformed, incomplete or outside the closed lists. */
+  EVALUATION_REQUEST_INVALID(HttpStatus.BAD_REQUEST),
+  /** LAUNCH-003: too many evaluation requests from this client or work e-mail. */
+  EVALUATION_REQUEST_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
+  /** LAUNCH-003: the idempotency key was already used with different input. */
+  EVALUATION_REQUEST_IDEMPOTENCY_REUSED(HttpStatus.CONFLICT),
+  /** LAUNCH-003: the visitor did not acknowledge the privacy and consent statement. */
+  EVALUATION_REQUEST_CONSENT_REQUIRED(HttpStatus.BAD_REQUEST),
   /** LAUNCH-001: uniform 404 for an unknown, foreign or other-employee privacy request. */
   PRIVACY_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND),
   /**
@@ -1012,15 +1020,7 @@ public enum ErrorCode {
   /** LAUNCH-001: the idempotency key was used with a different request. */
   PRIVACY_IDEMPOTENCY_REUSED(HttpStatus.CONFLICT),
   /** LAUNCH-001: too many privacy requests. */
-  PRIVACY_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
-  /** LAUNCH-003: the evaluation request is malformed, incomplete or outside the closed lists. */
-  EVALUATION_REQUEST_INVALID(HttpStatus.BAD_REQUEST),
-  /** LAUNCH-003: too many evaluation requests from this client or work e-mail. */
-  EVALUATION_REQUEST_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
-  /** LAUNCH-003: the idempotency key was already used with different input. */
-  EVALUATION_REQUEST_IDEMPOTENCY_REUSED(HttpStatus.CONFLICT),
-  /** LAUNCH-003: the visitor did not acknowledge the privacy and consent statement. */
-  EVALUATION_REQUEST_CONSENT_REQUIRED(HttpStatus.BAD_REQUEST);
+  PRIVACY_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS);
 
   private final HttpStatus status;
 
