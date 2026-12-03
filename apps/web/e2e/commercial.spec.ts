@@ -48,6 +48,49 @@ async function expectTextSpacingSafe(page: Page) {
   await expectNoHorizontalScroll(page);
 }
 
+/** A2 (Issue #242): the number of visual rows the header items occupy (1 = one row). */
+async function headerRows(page: Page) {
+  return page.locator('.commercial-header__row').evaluate((element) => {
+    const tops = new Set(
+      Array.from(element.children)
+        .filter((child) => child.getBoundingClientRect().width > 0)
+        .map((child) =>
+          Math.round(
+            (child.getBoundingClientRect().top + child.getBoundingClientRect().height / 2) / 12,
+          ),
+        ),
+    );
+    return tops.size;
+  });
+}
+
+/** A1 (Issue #242): cumulative layout shift of one anonymous load under a slow network and CPU. */
+async function measureCls(page: Page) {
+  const client = await page.context().newCDPSession(page);
+  await client.send('Network.enable');
+  await client.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 150,
+    downloadThroughput: (1.6 * 1024 * 1024) / 8,
+    uploadThroughput: (750 * 1024) / 8,
+  });
+  await client.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await page.addInitScript(() => {
+    const state = { total: 0 };
+    (window as unknown as { __cls: typeof state }).__cls = state;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        const shift = entry as PerformanceEntry & { value: number; hadRecentInput: boolean };
+        if (!shift.hadRecentInput) state.total += shift.value;
+      }
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  await page.goto('/', { waitUntil: 'load' });
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(2500);
+  return page.evaluate(() => (window as unknown as { __cls: { total: number } }).__cls.total);
+}
+
 async function expectReflow(page: Page) {
   for (const width of [320, 390, 640]) {
     await page.setViewportSize({ width, height: 800 });
@@ -100,19 +143,7 @@ test('English prospective employer: clean positioning, real product, team image,
   const row = page.locator('.commercial-header__row');
   await expect(row.getByRole('link', { name: 'Request a demo' })).toBeVisible();
   await expect(row.getByRole('button', { name: 'Sign in' })).toBeVisible();
-  const rows = await row.evaluate((element) => {
-    const tops = new Set(
-      Array.from(element.children)
-        .filter((child) => child.getBoundingClientRect().width > 0)
-        .map((child) =>
-          Math.round(
-            (child.getBoundingClientRect().top + child.getBoundingClientRect().height / 2) / 12,
-          ),
-        ),
-    );
-    return tops.size;
-  });
-  expect(rows, 'header items share one row').toBeLessThanOrEqual(1);
+  expect(await headerRows(page), 'header items share one row').toBeLessThanOrEqual(1);
   await expect(
     page.getByRole('main').getByRole('link', { name: 'Request a demo' }).first(),
   ).toBeVisible();
@@ -244,6 +275,16 @@ test('French prospective partner: approved-partner wording, the application, the
   );
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
   await expect(page.locator('body')).not.toContainText(INTERNAL_LANGUAGE);
+  // A2 (Issue #242): the full French navigation, the demo link, the switcher and Sign in share one row.
+  expect(await headerRows(page), 'the French header is one row at 1440 px').toBe(1);
+  await expect(
+    page
+      .locator('.commercial-header__row')
+      .getByRole('link', { name: 'Demander une démonstration' }),
+  ).toBeVisible();
+  await expect(
+    page.locator('.commercial-header__row').getByRole('button', { name: 'Se connecter' }),
+  ).toBeVisible();
 
   // Salary advances: partner required, never lending by DivalHR.
   await page.locator('#services').scrollIntoViewIfNeeded();
@@ -284,4 +325,19 @@ test('French prospective partner: approved-partner wording, the application, the
   await expectAccessible(page);
   await expectTextSpacingSafe(page);
   await expectReflow(page);
+});
+
+test('anonymous page: layout shift stays under 0.10 on desktop and mobile while loading slowly (A1)', async ({
+  browser,
+}) => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    const context = await browser.newContext({ viewport });
+    const page = await context.newPage();
+    const cls = await measureCls(page);
+    expect(cls, `${viewport.width} px`).toBeLessThanOrEqual(0.1);
+    await context.close();
+  }
 });

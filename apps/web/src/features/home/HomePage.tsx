@@ -1,4 +1,4 @@
-import { lazy, Suspense, useId } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useSession, useSessionRetry } from '../../app/SessionProvider';
@@ -14,6 +14,10 @@ import {
   Skeleton,
   StatusBadge,
 } from '../../ui/primitives';
+// A1 (Issue #242): imported, not lazy. The commercial frame (header and footer) renders at once, so a
+// lazy page boundary left the footer under a short skeleton and pushed it down when the page arrived
+// (CLS 0.56 desktop, 0.75 mobile measured; 0 after). The page is about 24 KB of the main bundle.
+import CommercialPage from '../commercial/CommercialPage';
 import { ContractAttentionCard } from './ContractAttentionCard';
 import { TeamAttendanceCard } from './TeamAttendanceCard';
 
@@ -461,9 +465,6 @@ function headerFor(roles: readonly Role[]): 'platform' | 'tenant' | 'employee' {
   return 'employee';
 }
 
-/** LAUNCH-004: the public commercial page, loaded only for anonymous visitors (D8). */
-const CommercialPage = lazy(() => import('../commercial/CommercialPage'));
-
 export function HomePage() {
   const { t } = useTranslation();
   const session = useSession();
@@ -471,11 +472,7 @@ export function HomePage() {
   const { signOut } = useAuth();
 
   if (session.kind === 'anonymous') {
-    return (
-      <Suspense fallback={<Skeleton lines={4} />}>
-        <CommercialPage />
-      </Suspense>
-    );
+    return <CommercialPage />;
   }
   if (session.kind === 'loading') {
     return (

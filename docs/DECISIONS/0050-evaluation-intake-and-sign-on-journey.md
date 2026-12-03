@@ -35,6 +35,28 @@ unbranded, English-biased sign-in with no password recovery.
 5. **Invitations (E5).** An unusable link (expired, replaced, revoked, used or malformed) keeps one answer, and now offers a
    single safe next step: sign in, or use "Forgot your password?", or ask the administrator. The page still never says why.
 
+## Scope A measurements (carried LAUNCH-004B findings)
+
+Method: the production build served by `vite preview`, headless Chromium, 4x CPU throttle, 150 ms latency and 1.6 Mbit/s
+down, a Pixel 5 profile for mobile. These are lab figures from the build, not the deployed release; the deployed figures
+need the separately approved hr-dev run.
+
+- **A1 layout shift.** The cause is the lazy page boundary on the anonymous home: the commercial frame (header, footer)
+  renders at once, so the footer sat under a four-line skeleton and moved when the page arrived. The whole shift was that one
+  footer move (0.562 desktop, 0.754 mobile, reproducing the deployed 0.562). The commercial page is now imported, not lazy
+  (about 24 KB of a 2.4 MB bundle), so frame and page appear together: CLS 0 on both profiles. No spacer, delay or hidden
+  footer is used. The hero image requests start the moment the main bundle arrives. LCP is unchanged under this throttle
+  (about 3.7 to 3.8 s): the remaining bottleneck is the 2.4 MB (567 KB gzip) application bundle that every route downloads
+  before anything renders. Reaching 2.5 s needs the signed-in application split out of the anonymous entry, a larger change
+  proposed as its own story.
+- **A2 French header.** At 1440 px the French row already fitted with 40 px to spare, so any wider fallback font wrapped it
+  (the deployed Linux browser falls back to a wide font). The header row is now 90 rem wide (page content stays at 84 rem),
+  the link padding and gaps are tighter and the nav font is 0.9 rem; nothing is abbreviated, hidden or moved to a second band.
+  French at 1440 px has 180 px to spare in the default font and 22 px in the widest installed fallback (DejaVu Sans); English has
+  more. The menu below the desktop breakpoint and Sign in from 640 px are unchanged. Between 1344 px (where the full navigation starts) and about 1400 px, the widest fallback font can still wrap the French row; the requirement is 1440 px.
+- **A3 wording guard.** The guard checks rendered text, accessible names, alt text, title, description and visitor-readable
+  metadata, and skips URL-valued metadata such as the share image; the asset is not renamed.
+
 ## Boundary
 
 `infrastructure/production/` and `ops/production/` are untouched. Production mail, the production realm render and real
