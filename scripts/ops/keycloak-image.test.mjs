@@ -32,11 +32,21 @@ test('the Dockerfile copies the verified JAR and never runs Gradle or resolves a
   assert.match(code, /PROVISIONING_JAR_SHA256 is required/u, 'an empty digest fails the build');
 });
 
-test('the build context holds only the recorded JAR', () => {
+test('the build context holds only the recorded JAR and the sign-in theme (LAUNCH-003)', () => {
   const ignore = read('infrastructure/docker/keycloak/Dockerfile.dockerignore')
     .split('\n')
     .filter((line) => line && !line.startsWith('#'));
-  assert.deepEqual(ignore, ['*', '!infrastructure/docker/keycloak/build/divalhr-provisioning.jar']);
+  assert.deepEqual(ignore, [
+    '*',
+    '!infrastructure/docker/keycloak/build/divalhr-provisioning.jar',
+    '!infrastructure/docker/keycloak/themes/divalhr',
+    '!infrastructure/docker/keycloak/themes/divalhr/**',
+  ]);
+  assert.match(
+    dockerfile,
+    /COPY infrastructure\/docker\/keycloak\/themes\/divalhr \/opt\/keycloak\/themes\/divalhr/u,
+    'the image carries the theme',
+  );
 });
 
 test('the build script and the verify stage use the same pinned Temurin image', () => {

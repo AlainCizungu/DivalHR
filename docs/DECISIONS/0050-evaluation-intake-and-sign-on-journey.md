@@ -26,7 +26,7 @@ unbranded, English-biased sign-in with no password recovery.
    Identical receipt shape whether the address was seen before (anti-enumeration).
 3. **Sign-on theme (E3).** A `divalhr` login theme extending `keycloak.v2`: stylesheet and message files only, so Keycloak's
    templates, focus handling and form semantics stay its own. English and French define the same keys (tested). It is
-   delivered by the Keycloak image and, in development, by a read-only compose mount. Self-registration stays off.
+   delivered by the Keycloak image only; compose mounts nothing but the realm import. Self-registration stays off.
 4. **Password recovery (E4).** The development realm turns recovery on, with a 15-minute single-use link
    (`actionTokenGeneratedByUserLifespan`). Every failed sign-in, including locked and disabled accounts, shows one generic
    text; the reset confirmation never says whether the address matched. The reset flow no longer offers to re-enroll an
