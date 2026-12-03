@@ -302,6 +302,24 @@ describe.each(['en', 'fr'] as const)('commercial page (%s)', (locale) => {
     ).toHaveLength(1);
   });
 
+  it('applies the visitor wording guard to metadata text, never to URL-valued metadata (A3)', async () => {
+    await renderPage(locale);
+    const isUrlValue = (value: string) => /^(https?:)?\/\/\S+$|^\/\S*$/u.test(value.trim());
+    const entries = [...document.head.querySelectorAll('meta[content]')].map((node) => ({
+      key: node.getAttribute('property') ?? node.getAttribute('name') ?? '',
+      value: node.getAttribute('content') ?? '',
+    }));
+    // The share image is a URL whose file name is not copy: it is exempt, and the exemption is by value.
+    const image = entries.find((entry) => entry.key === 'og:image');
+    expect(image && isUrlValue(image.value)).toBe(true);
+    const readable = entries.filter((entry) => !isUrlValue(entry.value));
+    expect(readable.map((entry) => entry.key)).toEqual(
+      expect.arrayContaining(['description', 'og:title', 'og:description', 'og:image:alt']),
+    );
+    for (const entry of readable) expect(entry.value, entry.key).not.toMatch(INTERNAL_LANGUAGE);
+    expect(document.title).not.toMatch(INTERNAL_LANGUAGE);
+  });
+
   it('sets localized metadata, canonical URL and truthful structured data', async () => {
     await renderPage(locale);
     expect(document.title).toBe(c.meta.title);
