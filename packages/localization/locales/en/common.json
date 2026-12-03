@@ -385,45 +385,6 @@
       }
     }
   },
-  "roadmap": {
-    "title": "Coming next",
-    "description": "On the DivalHR roadmap. Not available yet.",
-    "badge": "Coming next",
-    "items": {
-      "disbursement": {
-        "title": "Salary disbursement",
-        "description": "Real bank and mobile-money connectivity, real disbursement, settlement and payment confirmation."
-      },
-      "myDocuments": {
-        "title": "Documents",
-        "description": "Your other employment documents."
-      },
-      "benefits": {
-        "title": "Benefits",
-        "description": "See the benefits you are enrolled in."
-      },
-      "payslips": {
-        "title": "Payslips on a verified pack",
-        "description": "Your payslips appear under My payslips once your organization approves a payroll on a professionally verified statutory pack. Not available for the DRC until that pack is verified."
-      },
-      "statutoryCalculation": {
-        "title": "Statutory deductions and net pay",
-        "description": "Statutory deductions and net pay with DRC rules, building on the draft contractual gross."
-      },
-      "payslipApproval": {
-        "title": "Operational DRC payslips",
-        "description": "Payroll review, approval and bilingual payslips are built and work only on a professionally verified statutory pack. The DRC pack is not verified yet, so they are pilot and readiness only."
-      },
-      "salaryAdvances": {
-        "title": "Salary advances",
-        "description": "Advances through approved partners, with employee consent, repaid through payroll."
-      },
-      "filingAccounting": {
-        "title": "Filing and accounting posting",
-        "description": "Payroll declarations and direct posting to accounting systems. The accounting-ready journal export file is available now; it is not a posting."
-      }
-    }
-  },
   "session": {
     "noRoles": "No roles assigned",
     "loading": "Loading your session…",

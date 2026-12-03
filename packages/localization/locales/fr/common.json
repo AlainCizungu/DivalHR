@@ -385,45 +385,6 @@
       }
     }
   },
-  "roadmap": {
-    "title": "Prochainement",
-    "description": "Prévu dans la feuille de route DivalHR. Pas encore disponible.",
-    "badge": "Prochainement",
-    "items": {
-      "disbursement": {
-        "title": "Versement des salaires",
-        "description": "Connectivité bancaire et mobile money réelle, versement réel, règlement et confirmation de paiement."
-      },
-      "myDocuments": {
-        "title": "Documents",
-        "description": "Vos autres documents d’emploi."
-      },
-      "benefits": {
-        "title": "Avantages sociaux",
-        "description": "Consultez les avantages auxquels vous êtes inscrit."
-      },
-      "payslips": {
-        "title": "Bulletins sur un jeu de règles vérifié",
-        "description": "Vos bulletins de paie apparaissent sous Mes bulletins de paie dès que votre organisation approuve une paie sur un jeu de règles statutaire vérifié par un professionnel. Indisponible pour la RDC tant que ce jeu n’est pas vérifié."
-      },
-      "statutoryCalculation": {
-        "title": "Retenues légales et net à payer",
-        "description": "Retenues légales et net à payer selon les règles de la RDC, à partir du brut contractuel en brouillon."
-      },
-      "payslipApproval": {
-        "title": "Bulletins de paie opérationnels pour la RDC",
-        "description": "La revue, l’approbation de la paie et les bulletins de paie bilingues existent et ne fonctionnent que sur un jeu de règles statutaire vérifié par un professionnel. Celui de la RDC n’est pas encore vérifié : pilote et préparation uniquement."
-      },
-      "salaryAdvances": {
-        "title": "Avances sur salaire",
-        "description": "Avances via des partenaires agréés, avec le consentement de l’employé, remboursées via la paie."
-      },
-      "filingAccounting": {
-        "title": "Déclarations et écritures comptables",
-        "description": "Déclarations de paie et comptabilisation directe dans les systèmes comptables. Le fichier d’export de journal comptable prêt pour la comptabilité est disponible ; ce n’est pas une comptabilisation."
-      }
-    }
-  },
   "session": {
     "noRoles": "Aucun rôle attribué",
     "loading": "Chargement de votre session…",

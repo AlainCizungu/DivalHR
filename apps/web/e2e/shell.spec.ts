@@ -167,8 +167,9 @@ test.describe('desktop', () => {
       'Mes bulletins de paie',
       'Notes de frais à approuver',
     ]);
-    await expect(page.getByTestId('roadmap')).toContainText('Prochainement');
-    await expect(page.getByTestId('roadmap').locator('a, button')).toHaveCount(0);
+    // B1 (Issue #242): no roadmap on the employee home.
+    await expect(page.getByTestId('roadmap')).toHaveCount(0);
+    await expect(page.getByRole('main')).not.toContainText(/Prochainement|feuille de route/u);
     await expectAccessible(page);
     await chooseLocale(page, 'English');
     await expectAccessible(page);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -408,8 +408,21 @@ const REAL_CLAIMS = {
     /(banque|prestataire|opérateur)s? réel(le)?s? (est|sont) connecté/iu,
   ],
 };
-export function localeTruthProblems(strings, locale, catalogueText, roadmapText) {
-  const problems = [];
+/**
+ * B1/B2 (Issue #242): the signed-in homes show no roadmap. "Coming next" is internal status and lives in the
+ * backlog, the gaps list, ADRs and the structured truth controls, never in the application's strings.
+ */
+export function roadmapStringProblems(strings, locale) {
+  return LEAVES(strings)
+    .filter(([path]) => path.startsWith('roadmap.'))
+    .map(
+      ([path]) =>
+        `${locale}: ${path} is a "Coming next" roadmap string in the signed-in application`,
+    );
+}
+
+export function localeTruthProblems(strings, locale, catalogueText) {
+  const problems = roadmapStringProblems(strings, locale);
   const leaves = LEAVES(strings);
   for (const [path, value] of leaves) {
     if (MENTIONS.test(value) && NOT_ACTIVE.test(value))
@@ -428,19 +441,14 @@ export function localeTruthProblems(strings, locale, catalogueText, roadmapText)
           `${locale}: ${path} claims a real bank or provider integration or real money`,
         );
   }
-  // "Coming next" surfaces: the roadmap tiles and the landing list never carry reconciliation again.
+  // "Coming next" surfaces: the landing list never carries reconciliation again.
   for (const [path, value] of leaves) {
-    if (
-      (path.startsWith('roadmap.items.') || path.startsWith('landing.modules.next.')) &&
-      MENTIONS.test(value)
-    )
+    if (path.startsWith('landing.modules.next.') && MENTIONS.test(value))
       problems.push(`${locale}: ${path} lists reconciliation under "Coming next"`);
   }
   if (/'reconciliation'/u.test(catalogueText))
     problems.push('the catalogue lists a reconciliation id');
-  if (/id: 'reconciliation'/u.test(roadmapText))
-    problems.push('the roadmap lists a reconciliation tile');
-  if (/in progress and not active until deployed/u.test(`${catalogueText}${roadmapText}`))
+  if (/in progress and not active until deployed/u.test(catalogueText))
     problems.push('a source comment still says reconciliation is in progress');
   return problems;
 }
@@ -534,15 +542,15 @@ test('truth rule 4: both locales state reconciliation as active for the syntheti
   // "Coming next" lists no longer exist). This rule now guards the role homes, the roadmap tiles and the
   // commercial page; the commercial statuses themselves are guarded by commercial-truth.test.mjs.
   const read = (path) => readFileSync(`${root}${path}`, 'utf8');
-  const roadmap = read('apps/web/src/features/home/roadmap.ts');
+  assert.equal(
+    existsSync(`${root}apps/web/src/features/home/roadmap.ts`),
+    false,
+    'the roadmap source is gone (B1, B2)',
+  );
   const catalogue = '';
   for (const locale of ['en', 'fr']) {
     const strings = JSON.parse(read(`packages/localization/locales/${locale}/common.json`));
-    assert.deepEqual(
-      localeTruthProblems(strings, locale, catalogue, roadmap),
-      [],
-      `${locale} truth`,
-    );
+    assert.deepEqual(localeTruthProblems(strings, locale, catalogue), [], `${locale} truth`);
     // Each rule fails on a stale fixture.
     const clone = () => structuredClone(strings);
     const en_ = locale === 'en';
@@ -551,21 +559,23 @@ test('truth rule 4: both locales state reconciliation as active for the syntheti
       ? 'Reconciliation of uncertain submissions is in progress and not yet active'
       : 'Le rapprochement est en cours et n’est pas encore actif';
     assert.ok(
-      localeTruthProblems(stale, locale, catalogue, roadmap).length > 0,
+      localeTruthProblems(stale, locale, catalogue).length > 0,
       `${locale}: an in-progress statement fails`,
     );
     const tile = clone();
-    tile.roadmap.items.disbursement.title += en_ ? ' and reconciliation' : ' et rapprochement';
+    tile.roadmap = {
+      items: { disbursement: { title: en_ ? 'Salary disbursement' : 'Versement des salaires' } },
+    };
     assert.ok(
-      localeTruthProblems(tile, locale, catalogue, roadmap).some((p) => /Coming next/u.test(p)),
-      `${locale}: a reconciliation roadmap tile fails`,
+      localeTruthProblems(tile, locale, catalogue).some((p) => /Coming next/u.test(p)),
+      `${locale}: a returning roadmap block fails`,
     );
     const real = clone();
     real.commercial.payroll.intro += en_
       ? ' DivalHR is connected to a real bank.'
       : ' DivalHR est connecté à une vraie banque.';
     assert.ok(
-      localeTruthProblems(real, locale, catalogue, roadmap).some((p) => /real bank/u.test(p)),
+      localeTruthProblems(real, locale, catalogue).some((p) => /real bank/u.test(p)),
       `${locale}: a real-integration claim fails`,
     );
     const money = clone();
@@ -573,7 +583,7 @@ test('truth rule 4: both locales state reconciliation as active for the syntheti
       ? ' DivalHR sends real money.'
       : ' DivalHR envoie de l’argent réel.';
     assert.ok(
-      localeTruthProblems(money, locale, catalogue, roadmap).length > 0,
+      localeTruthProblems(money, locale, catalogue).length > 0,
       `${locale}: a real-money claim fails`,
     );
   }
@@ -582,18 +592,8 @@ test('truth rule 4: both locales state reconciliation as active for the syntheti
       JSON.parse(read('packages/localization/locales/en/common.json')),
       'en',
       "ids: 'reconciliation'",
-      roadmap,
     ).length > 0,
     'a catalogue id fails',
-  );
-  assert.ok(
-    localeTruthProblems(
-      JSON.parse(read('packages/localization/locales/en/common.json')),
-      'en',
-      catalogue,
-      "{ id: 'reconciliation', icon: 'bank' }",
-    ).length > 0,
-    'a roadmap tile fails',
   );
 });
 
@@ -642,7 +642,6 @@ const SURFACES = {
   homeCard: 'home.tenant.cards.accountingMappings.description',
   homeProgress: 'home.tenant.progress.items.accountingJournal.description',
   homePayrollCard: 'home.tenant.cards.payrollPackages.description',
-  roadmap: 'roadmap.items.filingAccounting.description',
 };
 const REQUIRED_JOURNAL = {
   en: {
@@ -659,7 +658,6 @@ const REQUIRED_JOURNAL = {
       /manual import only/u,
       /nothing is posted to an accounting system/u,
     ],
-    roadmap: [/direct posting to accounting systems/u, /not a posting/u],
   },
   fr: {
     homeCard: [/datés et versionnés/u, /jamais comptabilisés dans un système comptable/u],
@@ -675,14 +673,13 @@ const REQUIRED_JOURNAL = {
       /import manuel uniquement/u,
       /rien n’est comptabilisé dans un système comptable/u,
     ],
-    roadmap: [/comptabilisation directe/u, /pas une comptabilisation/u],
   },
 };
 const dig = (strings, path) => path.split('.').reduce((node, key) => node?.[key], strings);
 
 /** One locale: MVP-096 is active, every limit is kept, nothing overclaims. */
 export function journalLocaleProblems(strings, locale) {
-  const problems = [];
+  const problems = roadmapStringProblems(strings, locale);
   for (const [surface, path] of Object.entries(SURFACES)) {
     const value = dig(strings, path);
     if (typeof value !== 'string') {
@@ -693,7 +690,7 @@ export function journalLocaleProblems(strings, locale) {
       if (!pattern.test(value)) problems.push(`${locale}: ${path} lacks ${pattern}`);
   }
   for (const [path, value] of LEAVES(strings)) {
-    if (!/^(home|roadmap)\./u.test(path)) continue;
+    if (!/^home\./u.test(path)) continue;
     for (const sentence of SENTENCES(value)) {
       if (JOURNAL_MENTION[locale].test(sentence) && NOT_AVAILABLE_JOURNAL[locale].test(sentence))
         problems.push(`${locale}: ${path} describes the accounting journal export as not active`);
@@ -710,7 +707,7 @@ export function journalLocaleProblems(strings, locale) {
   // "Available now" lists the export; "Coming next" never lists the journal export.
   for (const [path, value] of LEAVES(strings)) {
     if (
-      (path.startsWith('roadmap.items.') || path.startsWith('landing.modules.next.')) &&
+      path.startsWith('landing.modules.next.') &&
       JOURNAL_MENTION[locale].test(
         value.replace(/[^.]*\b(not a posting|pas une comptabilisation)[^.]*\./u, ''),
       )
@@ -724,7 +721,7 @@ export function journalLocaleProblems(strings, locale) {
 export function journalParityProblems(en, fr) {
   const problems = [];
   const keys = (strings, path) => Object.keys(dig(strings, path) ?? {}).sort();
-  for (const path of ['home.tenant.cards', 'home.tenant.progress.items', 'roadmap.items'])
+  for (const path of ['home.tenant.cards', 'home.tenant.progress.items'])
     if (keys(en, path).join() !== keys(fr, path).join())
       problems.push(`${path}: English and French keys diverge`);
   for (const [surface, path] of Object.entries(SURFACES)) {
@@ -903,9 +900,12 @@ test('truth rule 5: both locales mark the journal export active, keep every limi
   assert.deepEqual(journalLocaleProblems(en, 'en'), [], 'en truth');
   assert.deepEqual(journalLocaleProblems(fr, 'fr'), [], 'fr truth');
   assert.deepEqual(journalParityProblems(en, fr), [], 'en/fr parity');
-  const roadmap = read('apps/web/src/features/home/roadmap.ts');
   const home = read('apps/web/src/features/home/HomePage.tsx');
-  assert.doesNotMatch(roadmap, /id: 'accounting(Journal|Export)'/u);
+  assert.equal(
+    existsSync(`${root}apps/web/src/features/home/roadmap.ts`),
+    false,
+    'no roadmap source',
+  );
   assert.match(home, /'accountingMappings',\s*'\/admin\/accounting-mappings'/u);
   for (const [locale, strings] of [
     ['en', en],
@@ -955,12 +955,13 @@ test('truth rule 5: both locales mark the journal export active, keep every limi
       /not active/u,
     );
     failing(
-      'journal back under "Coming next"',
-      edit(
-        'roadmap.items.disbursement.title',
-        (v) => v + (en_ ? '; accounting journal export' : ' ; export de journal comptable'),
-      ),
-      /Coming next|not active|unlimited/u,
+      'a roadmap block back in the application',
+      (() => {
+        const copy = clone();
+        copy.roadmap = { items: { filingAccounting: { title: 'x' } } };
+        return copy;
+      })(),
+      /roadmap/u,
     );
     failing(
       'direct posting available',
@@ -1061,7 +1062,10 @@ test('truth rule 5: both locales mark the journal export active, keep every limi
   extra.home.tenant.cards.accountingExtra = { title: 'x', description: 'y' };
   assert.ok(journalParityProblems(extra, fr).length > 0, 'diverging keys fail');
   assert.ok(journalLocaleProblems(en, 'en').length === 0);
-  assert.ok(!/accountingExport/u.test(roadmap), 'the roadmap does not list the export');
+  assert.ok(
+    !/from '\.\/roadmap'|t\(['`]roadmap\./u.test(home),
+    'the home neither imports a roadmap nor reads a roadmap string',
+  );
 });
 
 /**

@@ -16,7 +16,6 @@ import {
 } from '../../ui/primitives';
 import { ContractAttentionCard } from './ContractAttentionCard';
 import { TeamAttendanceCard } from './TeamAttendanceCard';
-import { EMPLOYEE_ROADMAP, TENANT_ADMIN_ROADMAP, type RoadmapItem } from './roadmap';
 
 /**
  * UI-001 role homes, refreshed by UI-003 (Issue #103) with the shipped leave and scheduling
@@ -29,31 +28,6 @@ import { EMPLOYEE_ROADMAP, TENANT_ADMIN_ROADMAP, type RoadmapItem } from './road
  * B60B-8, shown only while the caller's queue is not empty, without a count). Each section appears for the role that can open its destinations; users with
  * several roles see each of their sections (D13, UI3-6).
  */
-
-function Roadmap({ items }: { items: RoadmapItem[] }) {
-  const { t } = useTranslation();
-  const id = useId();
-  return (
-    <section className="home-section" aria-labelledby={id} data-testid="roadmap">
-      <div className="home-section__header">
-        <h2 id={id}>{t('roadmap.title')}</h2>
-        <p>{t('roadmap.description')}</p>
-      </div>
-      <ul className="roadmap">
-        {items.map((item) => (
-          <li key={item.id} className="roadmap__item">
-            <Icon name={item.icon} />
-            <div>
-              <p className="roadmap__title">{t(`roadmap.items.${item.id}.title`)}</p>
-              <p className="roadmap__description">{t(`roadmap.items.${item.id}.description`)}</p>
-              <StatusBadge tone="neutral">{t('roadmap.badge')}</StatusBadge>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
 
 interface CardDef {
   to: string;
@@ -568,8 +542,6 @@ export function HomePage() {
       {roles.includes('platform-admin') && <PlatformSection />}
       {isTenantAdmin && <TenantAdminSections />}
       {isEmployee && <EmployeeSection />}
-      {isTenantAdmin && <Roadmap items={TENANT_ADMIN_ROADMAP} />}
-      {isEmployee && !isTenantAdmin && <Roadmap items={EMPLOYEE_ROADMAP} />}
     </div>
   );
 }
