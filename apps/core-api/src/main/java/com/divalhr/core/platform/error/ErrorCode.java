@@ -893,6 +893,14 @@ public enum ErrorCode {
   /** MVP-120C: evidence retention and controlled purge (ADR 0042 amendment). */
   SALARY_ADVANCE_PURGE_ALREADY_COMPLETED(HttpStatus.CONFLICT),
   PARTNER_CALLBACK_INVALID(HttpStatus.BAD_REQUEST),
+  /** LAUNCH-003: the evaluation request is malformed, incomplete or outside the closed lists. */
+  EVALUATION_REQUEST_INVALID(HttpStatus.BAD_REQUEST),
+  /** LAUNCH-003: too many evaluation requests from this client or work e-mail. */
+  EVALUATION_REQUEST_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
+  /** LAUNCH-003: the idempotency key was already used with different input. */
+  EVALUATION_REQUEST_IDEMPOTENCY_REUSED(HttpStatus.CONFLICT),
+  /** LAUNCH-003: the visitor did not acknowledge the privacy and consent statement. */
+  EVALUATION_REQUEST_CONSENT_REQUIRED(HttpStatus.BAD_REQUEST),
   /**
    * MVP-120D: the partner application is malformed, incomplete or outside the closed catalogues.
    */

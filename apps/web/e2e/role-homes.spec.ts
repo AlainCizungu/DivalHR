@@ -63,19 +63,15 @@ test.describe('organization administrator home', () => {
     await expect(page.getByTestId('home-contract-attention')).toBeVisible();
     await expect(page.getByTestId('home-my-work')).toHaveCount(0);
     await expect(page.locator('main a[href^="/me/"]')).toHaveCount(0);
-    // U4-3: the progress panel is static text with no control; the roadmap names what comes next.
+    // U4-3: the progress panel is static text with no control; no roadmap is shown.
     const progress = page.getByTestId('home-progress');
     await expect(progress.getByRole('listitem')).toHaveCount(8);
     await expect(progress).toContainText('Monthly compensation records');
     await expect(progress).toContainText('Payroll preparation, locking and export');
     await expect(progress.locator('a, button')).toHaveCount(0);
-    const roadmap = page.getByTestId('roadmap');
-    await expect(roadmap.getByRole('listitem')).toHaveCount(5);
-    await expect(roadmap).toContainText('Coming next');
-    await expect(roadmap).not.toContainText('locking');
-    await expect(roadmap).not.toContainText('Leave');
-    await expect(roadmap).not.toContainText('Scheduling');
-    await expect(roadmap).not.toContainText('Attendance');
+    // B2 (Issue #242): no roadmap section, tile or badge on the administrator home.
+    await expect(page.getByTestId('roadmap')).toHaveCount(0);
+    await expect(page.getByRole('main')).not.toContainText(/Coming next|roadmap/iu);
     // UI3-7: the home loads only the session and the approved contract summary.
     await page.waitForLoadState('networkidle');
     expect(
@@ -194,11 +190,9 @@ test.describe('employee home', () => {
     await expect(page.getByTestId('home-progress')).toHaveCount(0);
     await expect(page.locator('main a[href^="/admin/"]')).toHaveCount(0);
     await expect(page.getByRole('main')).not.toContainText('Exports de temps');
-    const roadmap = page.getByTestId('roadmap');
-    await expect(roadmap.getByRole('listitem')).toHaveCount(3);
-    await expect(roadmap).toContainText('Prochainement');
-    await expect(roadmap).not.toContainText('Congés');
-    await expect(roadmap).not.toContainText('Mes tâches');
+    // B1 (Issue #242): no roadmap section, tile or badge on the employee home.
+    await expect(page.getByTestId('roadmap')).toHaveCount(0);
+    await expect(page.getByRole('main')).not.toContainText(/Prochainement|feuille de route/u);
     // D93-15: no administrator destination, and the conditional expense-approval card is present.
     await expect(page.getByTestId('home-expense-approvals')).toBeVisible();
     // UI3-7: the employee home loads only the session and, as the one approved exception

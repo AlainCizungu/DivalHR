@@ -18,6 +18,9 @@ export type PartnerApplicationEventType = CoreComponents['schemas']['PartnerAppl
 export type PartnerApplicationSubmission =
   CoreComponents['schemas']['PartnerApplicationSubmission'];
 export type PartnerApplicationReceipt = CoreComponents['schemas']['PartnerApplicationReceipt'];
+/** LAUNCH-003: the anonymous evaluation request. */
+export type EvaluationRequestSubmission = CoreComponents['schemas']['EvaluationRequestSubmission'];
+export type EvaluationRequestReceipt = CoreComponents['schemas']['EvaluationRequestReceipt'];
 export type PartnerApplicationSummary = CoreComponents['schemas']['PartnerApplicationSummary'];
 export type PartnerApplicationPage = CoreComponents['schemas']['PartnerApplicationPage'];
 export type PartnerApplicationContact = CoreComponents['schemas']['PartnerApplicationContact'];

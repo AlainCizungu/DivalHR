@@ -151,6 +151,23 @@ describe.each(['en', 'fr'] as const)('invitation page (%s)', (locale) => {
     expect(screen.queryByRole('button', { name: s.accept })).toBeNull();
   });
 
+  it('offers one safe next step on every unusable link without saying why it failed (E5)', async () => {
+    signIn.mockClear();
+    const user = userEvent.setup();
+    stubApi(() => ({ status: 404, body: problem('INVITATION_INVALID', 404) }));
+    await openLink(locale);
+    const next = await screen.findByTestId('invitation-next-step');
+    expect(next).toHaveTextContent(s.alreadyHaveAccess);
+    await user.click(screen.getByRole('button', { name: s.signIn }));
+    expect(signIn).toHaveBeenCalledWith('/');
+  });
+
+  it('offers the same next step when the link is missing', async () => {
+    stubApi(() => ({ status: 500 }));
+    await openLink(locale, '#token=not-a-token');
+    expect(screen.getByTestId('invitation-next-step')).toHaveTextContent(s.alreadyHaveAccess);
+  });
+
   it('never calls the API without a well-formed token', async () => {
     const requests = stubApi(() => ({ status: 500 }));
     await openLink(locale, '#token=not-a-token');

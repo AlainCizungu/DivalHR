@@ -31,6 +31,16 @@ function expectNoFigures(container: HTMLElement) {
   expect(copy.textContent).not.toMatch(/\d/);
 }
 
+/** B1/B2 (Issue #242): no roadmap section, tile, badge or wording on a signed-in home. */
+function expectNoRoadmap(container: HTMLElement) {
+  expect(
+    container.querySelector('[data-testid="roadmap"], .roadmap:not(.roadmap--delivered)'),
+  ).toBeNull();
+  expect(container.textContent).not.toMatch(
+    /coming next|prochainement|roadmap|feuille de route|not available yet|pas encore disponible/iu,
+  );
+}
+
 const summaryCounts = { expired: 2, next30Days: 5, days31To60: 1, days61To90: 0, total: 8 };
 let summaryReply: { status: number; body: unknown } = {
   status: 200,
@@ -159,7 +169,7 @@ describe.each(['en', 'fr'] as const)('role homes (%s)', (locale) => {
     }
   });
 
-  it('gives an organization administrator quick actions, three groups, the progress panel and the roadmap', async () => {
+  it('gives an organization administrator quick actions, three groups, and the progress panel', async () => {
     const { container } = await renderHome(sessionWithRoles(['tenant-admin']), locale);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(c.home.tenant.title);
     expect(screen.getByRole('heading', { level: 1 }).parentElement).toHaveTextContent(
@@ -218,28 +228,8 @@ describe.each(['en', 'fr'] as const)('role homes (%s)', (locale) => {
     expect(progress).not.toHaveTextContent(/\d/);
     // The live card stays; shipped capabilities left the roadmap (UI3-4, U4-1).
     expect(screen.getByTestId('home-contract-attention')).toBeInTheDocument();
-    const roadmap = screen.getByTestId('roadmap');
-    expect(within(roadmap).getAllByRole('listitem')).toHaveLength(5);
-    expect(within(roadmap).getByRole('heading', { level: 2 })).toHaveTextContent(c.roadmap.title);
-    // D93-15: what remains after this story; period locking and payroll inputs have shipped.
-    for (const title of [
-      c.roadmap.items.statutoryCalculation.title,
-      c.roadmap.items.payslipApproval.title,
-      c.roadmap.items.filingAccounting.title,
-      c.roadmap.items.disbursement.title,
-      c.roadmap.items.salaryAdvances.title,
-    ]) {
-      expect(roadmap).toHaveTextContent(title);
-    }
-    expect(roadmap).not.toHaveTextContent(/lock|verrouill|payroll inputs|données de paie/iu);
-    expect(roadmap).not.toHaveTextContent(c.nav.payrollPreparation);
-    expect(roadmap).not.toHaveTextContent(c.nav.myTasks);
-    expect(roadmap).not.toHaveTextContent(c.nav.myExpenses);
-    for (const item of within(roadmap).getAllByRole('listitem')) {
-      expect(item).toHaveTextContent(c.roadmap.badge);
-    }
-    expect(roadmap).not.toHaveTextContent(c.nav.attendanceReview);
-    expect(roadmap).not.toHaveTextContent(c.nav.timesheets);
+    // B2 (Issue #242): the administrator home carries no roadmap, "Coming next" tile or badge.
+    expectNoRoadmap(container);
     // No employee destination for an administrator who is not an employee (UI3-6).
     expect(screen.queryByTestId('home-my-work')).toBeNull();
     expect(screen.queryByTestId('home-leave-approvals')).toBeNull();
@@ -282,12 +272,8 @@ describe.each(['en', 'fr'] as const)('role homes (%s)', (locale) => {
     );
     // No count, total or status data: the home stays static text and links.
     expectNoFigures(container);
-    // The roadmap keeps the real limits as "Coming next" and never lists the export there.
-    const roadmap = screen.getByTestId('roadmap');
-    expect(roadmap).toHaveTextContent(c.roadmap.items.filingAccounting.description);
-    expect(c.roadmap.items.filingAccounting.description).toMatch(
-      en ? /direct posting to accounting systems/u : /comptabilisation directe/u,
-    );
+    // B2: no roadmap tile advertises direct posting or anything else that is not built.
+    expectNoRoadmap(container);
   });
 
   it('gives the other role homes no accounting capability (TRUTH-003)', async () => {
@@ -301,7 +287,7 @@ describe.each(['en', 'fr'] as const)('role homes (%s)', (locale) => {
     }
   });
 
-  it('gives an employee My work, the approvals card and their own roadmap', async () => {
+  it('gives an employee My work, and the approvals card', async () => {
     const { container } = await renderHome(sessionWithRoles(['employee']), locale);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(c.home.employee.title);
     const work = screen.getByTestId('home-my-work');
@@ -367,16 +353,8 @@ describe.each(['en', 'fr'] as const)('role homes (%s)', (locale) => {
     expect(c.home.employee.expenseApprovals.description).toMatch(
       locale === 'en' ? /If employees’ expenses are routed to you/u : /Si des notes de frais/u,
     );
-    const roadmap = screen.getByTestId('roadmap');
-    const items = within(roadmap).getAllByRole('listitem');
-    expect(items).toHaveLength(3);
-    for (const item of items) expect(item).toHaveTextContent(c.roadmap.badge);
-    expect(roadmap).toHaveTextContent(c.roadmap.items.payslips.title);
-    expect(roadmap).not.toHaveTextContent(c.nav.myLeave);
-    // D93-15: shipped items never sit on the employee roadmap.
-    for (const text of [c.nav.myTasks, c.nav.myExpenses, c.home.employee.cards.compensationTitle]) {
-      expect(roadmap).not.toHaveTextContent(text);
-    }
+    // B1 (Issue #242): the employee home carries no roadmap, "Coming next" tile or badge.
+    expectNoRoadmap(container);
     // No administrator destination for an employee (UI3-6), and no data is loaded (UI3-7).
     expect(screen.queryByTestId('quick-actions')).toBeNull();
     expect(screen.queryByTestId('home-contract-attention')).toBeNull();
@@ -469,7 +447,7 @@ describe.each(['en', 'fr'] as const)('role homes (%s)', (locale) => {
     expect(screen.getByTestId('home-group-people')).toBeInTheDocument();
     expect(screen.getByTestId('home-my-work')).toBeInTheDocument();
     expect(screen.getByTestId('home-leave-approvals')).toBeInTheDocument();
-    expect(screen.getAllByTestId('roadmap')).toHaveLength(1);
+    expectNoRoadmap(container);
     const headings = screen.getAllByRole('heading').map((heading) => heading.textContent);
     expect(new Set(headings).size).toBe(headings.length);
     const regions = [...container.querySelectorAll('section[aria-labelledby]')].map(
@@ -494,22 +472,22 @@ describe('role homes', () => {
       [en.home.platform.partnerAccounts.title, '/admin/partners'],
       [en.nav.status, '/status'],
     ]);
-    expect(screen.queryByTestId('roadmap')).toBeNull();
+    expectNoRoadmap(container);
     expect(screen.queryByTestId('home-contract-attention')).toBeNull();
     expect(screen.queryByTestId('home-my-work')).toBeNull();
     expect(summaryRequests).toBe(0);
     expectNoFigures(container);
   });
 
-  it('renders "Coming next" modules as text, never as controls (D7)', async () => {
-    for (const roles of [['tenant-admin'], ['employee']] as const) {
-      const { unmount } = await renderHome(sessionWithRoles([...roles]));
-      const roadmap = screen.getByTestId('roadmap');
-      expect(
-        roadmap.querySelectorAll(
-          'a, button, input, select, textarea, [role], [tabindex], [aria-disabled]',
-        ),
-      ).toHaveLength(0);
+  it('shows no roadmap on any signed-in home, for any role (B1, B2)', async () => {
+    for (const roles of [
+      ['tenant-admin'],
+      ['employee'],
+      ['platform-admin'],
+      ['employee', 'tenant-admin'],
+    ] as const) {
+      const { container, unmount } = await renderHome(sessionWithRoles([...roles]));
+      expectNoRoadmap(container);
       unmount();
     }
   });

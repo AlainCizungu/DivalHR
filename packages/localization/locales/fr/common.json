@@ -385,45 +385,6 @@
       }
     }
   },
-  "roadmap": {
-    "title": "Prochainement",
-    "description": "Prévu dans la feuille de route DivalHR. Pas encore disponible.",
-    "badge": "Prochainement",
-    "items": {
-      "disbursement": {
-        "title": "Versement des salaires",
-        "description": "Connectivité bancaire et mobile money réelle, versement réel, règlement et confirmation de paiement."
-      },
-      "myDocuments": {
-        "title": "Documents",
-        "description": "Vos autres documents d’emploi."
-      },
-      "benefits": {
-        "title": "Avantages sociaux",
-        "description": "Consultez les avantages auxquels vous êtes inscrit."
-      },
-      "payslips": {
-        "title": "Bulletins sur un jeu de règles vérifié",
-        "description": "Vos bulletins de paie apparaissent sous Mes bulletins de paie dès que votre organisation approuve une paie sur un jeu de règles statutaire vérifié par un professionnel. Indisponible pour la RDC tant que ce jeu n’est pas vérifié."
-      },
-      "statutoryCalculation": {
-        "title": "Retenues légales et net à payer",
-        "description": "Retenues légales et net à payer selon les règles de la RDC, à partir du brut contractuel en brouillon."
-      },
-      "payslipApproval": {
-        "title": "Bulletins de paie opérationnels pour la RDC",
-        "description": "La revue, l’approbation de la paie et les bulletins de paie bilingues existent et ne fonctionnent que sur un jeu de règles statutaire vérifié par un professionnel. Celui de la RDC n’est pas encore vérifié : pilote et préparation uniquement."
-      },
-      "salaryAdvances": {
-        "title": "Avances sur salaire",
-        "description": "Avances via des partenaires agréés, avec le consentement de l’employé, remboursées via la paie."
-      },
-      "filingAccounting": {
-        "title": "Déclarations et écritures comptables",
-        "description": "Déclarations de paie et comptabilisation directe dans les systèmes comptables. Le fichier d’export de journal comptable prêt pour la comptabilité est disponible ; ce n’est pas une comptabilisation."
-      }
-    }
-  },
   "session": {
     "noRoles": "Aucun rôle attribué",
     "loading": "Chargement de votre session…",
@@ -828,6 +789,10 @@
     "PARTNER_APPLICATION_CHECKLIST_INCOMPLETE": "Chaque vérification préalable obligatoire applicable doit être satisfaite avant l’approbation.",
     "PARTNER_APPLICATION_DUPLICATE": "Cette soumission est déjà en cours de traitement. Veuillez patienter un instant.",
     "PARTNER_APPLICATION_CONSENT_REQUIRED": "Veuillez confirmer la déclaration avant de soumettre votre candidature.",
+    "EVALUATION_REQUEST_INVALID": "Certaines informations sont manquantes ou invalides. Vérifiez le formulaire et réessayez.",
+    "EVALUATION_REQUEST_RATE_LIMITED": "Trop de demandes ont été reçues. Veuillez patienter et réessayer plus tard.",
+    "EVALUATION_REQUEST_IDEMPOTENCY_REUSED": "Cette demande a déjà été utilisée pour d’autres informations. Rechargez le formulaire et réessayez.",
+    "EVALUATION_REQUEST_CONSENT_REQUIRED": "Veuillez confirmer la déclaration avant d’envoyer votre demande.",
     "PARTNER_SOURCE_APPLICATION_NOT_APPROVED": "Seule une candidature approuvée pour l’intégration peut devenir un compte partenaire.",
     "PARTNER_ALREADY_CREATED": "Un compte partenaire existe déjà pour cette candidature.",
     "PARTNER_NOT_FOUND": "Ce partenaire est introuvable.",
@@ -1306,6 +1271,7 @@
     "accepted": "Invitation acceptée. Consultez vos e-mails : nous vous avons envoyé un message pour choisir votre mot de passe. Vous pourrez ensuite vous connecter.",
     "signIn": "Se connecter",
     "cannotAccept": "Cette invitation ne peut pas être acceptée. Contactez l’administrateur qui vous a invité.",
+    "alreadyHaveAccess": "Votre compte est déjà activé ? Connectez-vous ; si vous avez oublié votre mot de passe, utilisez « Mot de passe oublié ? » sur la page de connexion. Sinon, demandez une nouvelle invitation à votre administrateur.",
     "retry": "Réessayer"
   },
   "firstAdmin": {
@@ -7067,6 +7033,105 @@
       "body": "DivalHR utilise les informations saisies uniquement pour examiner votre candidature de partenariat. Les coordonnées confidentielles sont stockées chiffrées et ne sont visibles que des administrateurs de la plateforme DivalHR autorisés. Ce formulaire n’envoie aucun courriel et ne crée ni compte, ni identifiants, ni intégration, et DivalHR ne vérifie pas ces informations à ce stade."
     }
   },
+  "evaluation": {
+    "title": "Parlons de DivalHR",
+    "intro": "Présentez-nous brièvement votre organisation. Nous utilisons vos réponses uniquement pour répondre à cette demande.",
+    "boundary": "L’envoi de ce formulaire ne crée aucun compte et ne donne aucun accès à DivalHR. Merci de ne pas indiquer de données d’employés, de fichiers de paie, de salaires, de coordonnées bancaires, de mots de passe ni de numéros d’identité.",
+    "intentLegend": "Que souhaitez-vous ?",
+    "intents": {
+      "EVALUATION": {
+        "label": "Commencer une évaluation gratuite",
+        "title": "Commencer une évaluation gratuite",
+        "description": "Un échange sans frais sur les besoins et la préparation de votre organisation. Ce n’est ni un compte d’essai, ni une valorisation, ni un engagement."
+      },
+      "DEMO": {
+        "label": "Demander une démo",
+        "title": "Demander une démo",
+        "description": "Découvrez DivalHR en action avec un membre de notre équipe."
+      },
+      "AVAILABILITY": {
+        "label": "Renseignez-vous sur la disponibilité dans votre pays",
+        "title": "Renseignez-vous sur la disponibilité dans votre pays",
+        "description": "Dites-nous où vous opérez : nous vous indiquerons clairement ce que DivalHR peut offrir aujourd’hui sur place."
+      }
+    },
+    "requiredNote": "Tous les champs sont obligatoires, sauf indication contraire.",
+    "select": "Choisir…",
+    "errorSummary": "Veuillez corriger les points suivants avant d’envoyer votre demande.",
+    "fields": {
+      "contactName": {
+        "label": "Votre nom",
+        "help": "La personne à qui nous répondrons."
+      },
+      "workEmail": {
+        "label": "Adresse e-mail professionnelle",
+        "help": "Nous répondons uniquement à cette adresse."
+      },
+      "organization": {
+        "label": "Organisation",
+        "help": "Le nom de votre employeur ou de votre organisation."
+      },
+      "operatingCountry": {
+        "label": "Pays où vous opérez",
+        "help": "Le principal pays où travaillent vos équipes. Choisir un pays ne signifie pas que DivalHR y est disponible ni juridiquement pris en charge."
+      },
+      "workforceBand": {
+        "label": "Effectif approximatif",
+        "help": "Une fourchette approximative suffit."
+      },
+      "interests": {
+        "label": "Domaines d’intérêt",
+        "help": "Choisissez-en au moins un."
+      },
+      "message": {
+        "label": "Message",
+        "help": "Facultatif. Quelques mots sur ce que vous souhaitez accomplir."
+      },
+      "acknowledgment": {
+        "label": "J’ai lu l’avis de confidentialité et j’accepte que DivalHR utilise ces informations pour répondre à ma demande.",
+        "help": "Obligatoire pour envoyer la demande."
+      }
+    },
+    "bands": {
+      "UNDER_50": "Moins de 50 personnes",
+      "FROM_50_TO_199": "De 50 à 199 personnes",
+      "FROM_200_TO_999": "De 200 à 999 personnes",
+      "FROM_1000": "1 000 personnes ou plus"
+    },
+    "interests": {
+      "CORE_HR": "RH de base et dossiers employés",
+      "LEAVE_SCHEDULING": "Congés et planification",
+      "ATTENDANCE_TIME": "Présence et temps de travail",
+      "PAYROLL": "Préparation de la paie",
+      "EMPLOYEE_SERVICES": "Services aux employés",
+      "SECURITY_PRIVACY": "Sécurité et confidentialité"
+    },
+    "validation": {
+      "REQUIRED": "Ce champ est obligatoire.",
+      "LENGTH": "La longueur n’est pas valide. Vérifiez le nombre de caractères ou de choix autorisés.",
+      "FORMAT": "Le format n’est pas valide. Consultez l’aide et réessayez.",
+      "RANGE": "La valeur est hors de la plage autorisée.",
+      "DUPLICATE": "Une valeur est répétée. Supprimez le doublon.",
+      "UNKNOWN_PROPERTY": "Le formulaire n’a pas pu être lu. Rechargez la page et réessayez."
+    },
+    "notice": {
+      "title": "Avis de confidentialité",
+      "body": "DivalHR utilise les informations saisies uniquement pour répondre à cette demande. Votre nom, votre e-mail, votre organisation et votre message sont stockés chiffrés et ne sont visibles que par le personnel autorisé de DivalHR. Ce formulaire ne crée ni compte, ni organisation, ni accès, et n’établit aucune relation client."
+    },
+    "submit": "Envoyer la demande",
+    "submitting": "Envoi…",
+    "unavailable": "Ce formulaire est momentanément indisponible. Veuillez réessayer dans un instant.",
+    "confirmation": {
+      "title": "Demande reçue",
+      "body": "Merci. Un membre de notre équipe examinera votre demande et répondra à l’adresse e-mail professionnelle indiquée.",
+      "reference": "Référence",
+      "receivedAt": "Reçue le",
+      "nextStep": {
+        "DIVALHR_WILL_CONTACT_WORK_EMAIL": "Conservez cette référence. Cette confirmation ne constitue ni une offre, ni un prix, ni un engagement, et il n’existe pas de page de suivi : merci de ne pas renvoyer la demande."
+      },
+      "home": "Retour au site"
+    }
+  },
   "accounts": {
     "unauthorized": "Seul un administrateur de la plateforme connecté avec une authentification multifacteur peut gérer les partenaires.",
     "signInRequired": "Connectez-vous avec une authentification multifacteur pour gérer les partenaires.",
@@ -7746,7 +7811,10 @@
       "partner": "Devenir partenaire",
       "demoSubject": "Demande de démonstration DivalHR",
       "talkSubject": "Demande d’information DivalHR",
-      "learnMore": "Voir le détail"
+      "learnMore": "Voir le détail",
+      "availability": "Renseignez-vous sur la disponibilité dans votre pays",
+      "availabilitySubject": "Disponibilité de DivalHR dans mon pays",
+      "evaluation": "Commencer une évaluation gratuite"
     },
     "hero": {
       "title": "Gérez vos opérations RH avec clarté — des dossiers employés à la préparation de la paie.",
@@ -8008,6 +8076,18 @@
           "description": "Les règles de conservation exigent une revue juridique avant activation ; rien n’est supprimé automatiquement."
         }
       }
+    },
+    "coverage": {
+      "kicker": "Disponibilité",
+      "title": "Conçu pour les employeurs africains, ouvert pays par pays",
+      "intro": "DivalHR fonctionne en français et en anglais pour les organisations d’Afrique. Nous ouvrons chaque pays avec soin, afin que vous sachiez précisément ce qui est disponible là où vous opérez.",
+      "coreHr": "RH de base et opérations du personnel",
+      "payroll": "Paie et règles statutaires",
+      "payrollCore": "La préparation de la paie repose sur le brut contractuel. Les retenues statutaires, les déclarations et les bulletins vérifiés pour ce pays seront proposés une fois ses règles vérifiées par des professionnels et activées.",
+      "coreHrNote": "Structure de l’organisation, dossiers employés, congés et accès sécurisé, avec une mise en place accompagnée par notre équipe.",
+      "otherTitle": "Autres pays",
+      "otherBody": "Dites-nous où vous opérez : nous vous indiquerons clairement ce que nous pouvons offrir aujourd’hui et ce qui serait nécessaire.",
+      "disclosure": "Un pays n’apparaît ici que lorsque sa disponibilité est confirmée. Choisir un pays dans un formulaire ne signifie pas que DivalHR y est disponible ni juridiquement pris en charge."
     },
     "ai": {
       "kicker": "Dival AI",

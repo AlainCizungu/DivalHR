@@ -22,6 +22,8 @@ tags:
     description: Signed outbound webhooks (MVP-110) and WhatsApp Business notifications (MVP-111)
   - name: partners
     description: Partner applications and controlled onboarding (MVP-120D)
+  - name: commercial
+    description: Anonymous commercial intake (evaluation and availability requests)
   - name: privacy
     description: Privacy governance, consent retention and employee data rights for partner-referral data (LAUNCH-001)
 servers:
@@ -15167,6 +15169,60 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /public/evaluation-requests:
+    post:
+      operationId: submitEvaluationRequest
+      x-divalhr-lifecycle: implemented
+      x-divalhr-scope: public
+      summary: Request a free evaluation, a demonstration or country availability (anonymous)
+      description: >-
+        LAUNCH-003 (ADR 0050). A visitor asks DivalHR for a free evaluation (a no-cost business and readiness conversation, not a
+        trial account, tenant, valuation or guarantee), for a demonstration, or for the availability of DivalHR in their country.
+        Anonymous, with no account. The body is strict: unknown properties, including anything that would carry employee data,
+        payroll files, compensation, banking details, passwords or government identifiers, are not part of the contract and are
+        refused (EVALUATION_REQUEST_INVALID, params.fields lists field and constraint only, never a value). A hidden honeypot
+        field (faxNumber) must be empty. Choosing an operating country is not a statement that DivalHR is available or legally
+        supported there. Missing acknowledgment is EVALUATION_REQUEST_CONSENT_REQUIRED. An Idempotency-Key is required. The
+        same key with the same request replays the original receipt (Idempotent-Replayed: true); the same key with a changed
+        request is refused with 409 EVALUATION_REQUEST_IDEMPOTENCY_REUSED. A repeated request, a request for an address already
+        on record and a honeypot hit are accepted exactly like a new one: the status, headers and body shape are
+        indistinguishable, so the response never reveals whether an address or organization is already known. The receipt
+        carries only an opaque reference, the server time, the status RECEIVED and the next-step code; no internal identifier
+        and no status lookup exists. Submitting creates no tenant, account, invitation, partner relationship or access and
+        sends no e-mail in this story. Anonymous rate limits per client address and per normalized work-e-mail digest (429
+        EVALUATION_REQUEST_RATE_LIMITED, Retry-After); the request body is capped at 8 KiB. Raw addresses, e-mails, names,
+        organizations and messages are never logged, audited or stored for rate limiting. Cache-Control no-store.
+      tags: [commercial]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/PartnerIdempotencyKey"
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluationRequestSubmission"
+      responses:
+        "201":
+          description: The request was received (new, repeated or replayed alike)
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControlNoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluationRequestReceipt"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /platform/partner-applications:
     get:
       operationId: listPartnerApplications
@@ -25643,6 +25699,10 @@ components:
         - SALARY_ADVANCE_PURGE_PREVIEW_STALE
         - SALARY_ADVANCE_PURGE_ALREADY_COMPLETED
         - PARTNER_CALLBACK_INVALID
+        - EVALUATION_REQUEST_INVALID
+        - EVALUATION_REQUEST_RATE_LIMITED
+        - EVALUATION_REQUEST_IDEMPOTENCY_REUSED
+        - EVALUATION_REQUEST_CONSENT_REQUIRED
         - PARTNER_APPLICATION_INVALID
         - PARTNER_APPLICATION_RATE_LIMITED
         - PARTNER_APPLICATION_IDEMPOTENCY_REUSED
@@ -34759,6 +34819,99 @@ components:
         nextStep:
           type: string
           enum: [DIVALHR_WILL_CONTACT_BUSINESS_EMAIL]
+    EvaluationRequestSubmission:
+      type: object
+      additionalProperties: false
+      description: >-
+        LAUNCH-003 (ADR 0050). The only fields collected, and nothing here is verified. Strict: any other property is refused.
+        operatingCountry is an assigned ISO 3166-1 alpha-2 code from the Core catalogue and is not a statement of support.
+        privacyNoticeVersion and consentVersion must be the current identifiers of the bilingual notice shown to the visitor;
+        any other value is refused. acknowledgment must be true. faxNumber is a hidden honeypot and must be empty.
+      required:
+        - intent
+        - contactName
+        - workEmail
+        - organization
+        - operatingCountry
+        - workforceBand
+        - interests
+        - acknowledgment
+        - privacyNoticeVersion
+        - consentVersion
+        - locale
+      properties:
+        intent:
+          type: string
+          enum: [EVALUATION, DEMO, AVAILABILITY]
+          description: The call to action that led to the form, preserved with the request.
+        contactName:
+          type: string
+          minLength: 2
+          maxLength: 150
+        workEmail:
+          type: string
+          format: email
+          maxLength: 254
+        organization:
+          type: string
+          minLength: 2
+          maxLength: 200
+        operatingCountry:
+          type: string
+          pattern: "^[A-Z]{2}$"
+          example: CD
+        workforceBand:
+          type: string
+          enum: [UNDER_50, FROM_50_TO_199, FROM_200_TO_999, FROM_1000]
+        interests:
+          type: array
+          minItems: 1
+          maxItems: 6
+          uniqueItems: true
+          items:
+            type: string
+            enum: [CORE_HR, LEAVE_SCHEDULING, ATTENDANCE_TIME, PAYROLL, EMPLOYEE_SERVICES, SECURITY_PRIVACY]
+        message:
+          type: [string, "null"]
+          maxLength: 1000
+        acknowledgment:
+          type: boolean
+          description: "Must be true. The details are shared so DivalHR can reply to the request."
+        privacyNoticeVersion:
+          type: string
+          enum: [EVALUATION-PRIVACY-1]
+          example: EVALUATION-PRIVACY-1
+        consentVersion:
+          type: string
+          enum: [EVALUATION-REQUEST-CONSENT-1]
+          example: EVALUATION-REQUEST-CONSENT-1
+        locale:
+          $ref: "#/components/schemas/PartnerLanguage"
+        faxNumber:
+          type: [string, "null"]
+          maxLength: 0
+          description: Hidden honeypot. Always empty.
+    EvaluationRequestReceipt:
+      type: object
+      additionalProperties: false
+      description: >-
+        LAUNCH-003. The safe receipt: an opaque reference, the server time, the status RECEIVED and the next-step code
+        (DivalHR will reply to the submitted work e-mail). No internal identifier, no status lookup, no promise of
+        qualification, price or date.
+      required: [reference, receivedAt, status, nextStep]
+      properties:
+        reference:
+          type: string
+          pattern: "^EV-[0-9A-HJKMNP-TV-Z]{12}$"
+        receivedAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [RECEIVED]
+        nextStep:
+          type: string
+          enum: [DIVALHR_WILL_CONTACT_WORK_EMAIL]
     PartnerApplicationSummary:
       type: object
       additionalProperties: false

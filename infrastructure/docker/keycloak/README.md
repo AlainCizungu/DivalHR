@@ -371,3 +371,5 @@ then.
 **Rollback.** Development: revert and recreate the Keycloak container. Shared environments: bind
 the previous browser flow and remove the web client's `acr` minimum, *together with* reverting
 the Core change; with only the realm rolled back, the Core keeps denying privileged requests.
+
+**Sign-in theme (LAUNCH-003).** The `divalhr` login theme under `themes/divalhr/login` extends `keycloak.v2` and is baked into the image (rebuild with `docker compose build keycloak` after editing it). The development realm enables password recovery (15-minute links), keeps self-registration off and does not let a reset e-mail re-enroll an authenticator. Existing realms keep their old settings until changed through the admin API; `pnpm realm:verify` reports `sign-in-theme-and-recovery`.

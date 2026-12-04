@@ -385,45 +385,6 @@
       }
     }
   },
-  "roadmap": {
-    "title": "Coming next",
-    "description": "On the DivalHR roadmap. Not available yet.",
-    "badge": "Coming next",
-    "items": {
-      "disbursement": {
-        "title": "Salary disbursement",
-        "description": "Real bank and mobile-money connectivity, real disbursement, settlement and payment confirmation."
-      },
-      "myDocuments": {
-        "title": "Documents",
-        "description": "Your other employment documents."
-      },
-      "benefits": {
-        "title": "Benefits",
-        "description": "See the benefits you are enrolled in."
-      },
-      "payslips": {
-        "title": "Payslips on a verified pack",
-        "description": "Your payslips appear under My payslips once your organization approves a payroll on a professionally verified statutory pack. Not available for the DRC until that pack is verified."
-      },
-      "statutoryCalculation": {
-        "title": "Statutory deductions and net pay",
-        "description": "Statutory deductions and net pay with DRC rules, building on the draft contractual gross."
-      },
-      "payslipApproval": {
-        "title": "Operational DRC payslips",
-        "description": "Payroll review, approval and bilingual payslips are built and work only on a professionally verified statutory pack. The DRC pack is not verified yet, so they are pilot and readiness only."
-      },
-      "salaryAdvances": {
-        "title": "Salary advances",
-        "description": "Advances through approved partners, with employee consent, repaid through payroll."
-      },
-      "filingAccounting": {
-        "title": "Filing and accounting posting",
-        "description": "Payroll declarations and direct posting to accounting systems. The accounting-ready journal export file is available now; it is not a posting."
-      }
-    }
-  },
   "session": {
     "noRoles": "No roles assigned",
     "loading": "Loading your session…",
@@ -828,6 +789,10 @@
     "PARTNER_APPLICATION_CHECKLIST_INCOMPLETE": "Every applicable mandatory due-diligence check must be satisfied before approval.",
     "PARTNER_APPLICATION_DUPLICATE": "This submission is already being processed. Please wait a moment.",
     "PARTNER_APPLICATION_CONSENT_REQUIRED": "Please confirm the acknowledgment before submitting your application.",
+    "EVALUATION_REQUEST_INVALID": "Some details are missing or not valid. Please check the form and try again.",
+    "EVALUATION_REQUEST_RATE_LIMITED": "Too many requests were received. Please wait and try again later.",
+    "EVALUATION_REQUEST_IDEMPOTENCY_REUSED": "This request was already used for different details. Reload the form and try again.",
+    "EVALUATION_REQUEST_CONSENT_REQUIRED": "Please confirm the acknowledgment before sending your request.",
     "PARTNER_SOURCE_APPLICATION_NOT_APPROVED": "Only an application approved for onboarding can become a partner account.",
     "PARTNER_ALREADY_CREATED": "A partner account already exists for this application.",
     "PARTNER_NOT_FOUND": "This partner could not be found.",
@@ -1306,6 +1271,7 @@
     "accepted": "Invitation accepted. Check your email: we sent you a message to choose your password. You can then sign in.",
     "signIn": "Sign in",
     "cannotAccept": "This invitation cannot be accepted. Contact the administrator who invited you.",
+    "alreadyHaveAccess": "Already activated your account? Sign in; if you forgot your password, use “Forgot your password?” on the sign-in page. Otherwise, ask your administrator for a new invitation.",
     "retry": "Try again"
   },
   "firstAdmin": {
@@ -7067,6 +7033,105 @@
       "body": "DivalHR uses the information you enter only to review your partnership application. Confidential contact details are stored encrypted and are visible only to authorized DivalHR platform administrators. This form sends no email and creates no account, credential or integration, and DivalHR does not verify the information at this stage."
     }
   },
+  "evaluation": {
+    "title": "Talk to DivalHR",
+    "intro": "Tell us a little about your organization. We use your answers only to reply to this request.",
+    "boundary": "Sending this form creates no account and gives no access to DivalHR. Please do not include employee data, payroll files, salaries, banking details, passwords or identity numbers.",
+    "intentLegend": "What would you like?",
+    "intents": {
+      "EVALUATION": {
+        "label": "Start a free evaluation",
+        "title": "Start a free evaluation",
+        "description": "A no-cost conversation about your organization’s needs and readiness. It is not a trial account, a valuation or a commitment."
+      },
+      "DEMO": {
+        "label": "Request a demo",
+        "title": "Request a demo",
+        "description": "See DivalHR in action with a member of our team."
+      },
+      "AVAILABILITY": {
+        "label": "Ask about availability in your country",
+        "title": "Ask about availability in your country",
+        "description": "Tell us where you operate and we will say plainly what DivalHR can offer there today."
+      }
+    },
+    "requiredNote": "All fields are required unless marked optional.",
+    "select": "Select…",
+    "errorSummary": "Please correct the following before sending your request.",
+    "fields": {
+      "contactName": {
+        "label": "Your name",
+        "help": "The person we should reply to."
+      },
+      "workEmail": {
+        "label": "Work email",
+        "help": "We reply to this address only."
+      },
+      "organization": {
+        "label": "Organization",
+        "help": "The name of your employer or organization."
+      },
+      "operatingCountry": {
+        "label": "Where you operate",
+        "help": "The main country where your people work. Choosing a country is not a statement that DivalHR is available or legally supported there."
+      },
+      "workforceBand": {
+        "label": "Approximate workforce size",
+        "help": "A rough range is enough."
+      },
+      "interests": {
+        "label": "Areas of interest",
+        "help": "Choose at least one."
+      },
+      "message": {
+        "label": "Message",
+        "help": "Optional. A few words about what you hope to achieve."
+      },
+      "acknowledgment": {
+        "label": "I have read the privacy notice and agree that DivalHR may use these details to reply to my request.",
+        "help": "Required to send the request."
+      }
+    },
+    "bands": {
+      "UNDER_50": "Fewer than 50 people",
+      "FROM_50_TO_199": "50 to 199 people",
+      "FROM_200_TO_999": "200 to 999 people",
+      "FROM_1000": "1,000 people or more"
+    },
+    "interests": {
+      "CORE_HR": "Core HR and employee records",
+      "LEAVE_SCHEDULING": "Leave and scheduling",
+      "ATTENDANCE_TIME": "Attendance and time",
+      "PAYROLL": "Payroll preparation",
+      "EMPLOYEE_SERVICES": "Employee services",
+      "SECURITY_PRIVACY": "Security and privacy"
+    },
+    "validation": {
+      "REQUIRED": "This field is required.",
+      "LENGTH": "The length is not valid. Check the allowed number of characters or choices.",
+      "FORMAT": "The format is not valid. Check the help text and try again.",
+      "RANGE": "The value is outside the allowed range.",
+      "DUPLICATE": "A value is repeated. Remove the duplicate.",
+      "UNKNOWN_PROPERTY": "The form could not be read. Reload the page and try again."
+    },
+    "notice": {
+      "title": "Privacy notice",
+      "body": "DivalHR uses the details you enter only to reply to this request. Your name, email, organization and message are stored encrypted and are visible only to authorized DivalHR staff. This form creates no account, tenant or access, and it does not create a customer relationship."
+    },
+    "submit": "Send request",
+    "submitting": "Sending…",
+    "unavailable": "This form is temporarily unavailable. Please try again in a moment.",
+    "confirmation": {
+      "title": "Request received",
+      "body": "Thank you. A member of our team will review your request and reply to the work email you provided.",
+      "reference": "Reference",
+      "receivedAt": "Received",
+      "nextStep": {
+        "DIVALHR_WILL_CONTACT_WORK_EMAIL": "Keep this reference. This confirmation is not an offer, a price or a commitment, and there is no status page: please do not send the request again."
+      },
+      "home": "Back to the website"
+    }
+  },
   "accounts": {
     "unauthorized": "Only a platform administrator signed in with multi-factor authentication can manage partners.",
     "signInRequired": "Sign in with multi-factor authentication to manage partners.",
@@ -7746,7 +7811,10 @@
       "partner": "Apply to become a partner",
       "demoSubject": "DivalHR demonstration request",
       "talkSubject": "DivalHR enquiry",
-      "learnMore": "See details"
+      "learnMore": "See details",
+      "availability": "Ask about availability in your country",
+      "availabilitySubject": "DivalHR availability in my country",
+      "evaluation": "Start a free evaluation"
     },
     "hero": {
       "title": "Run your people operations with clarity—from employee records to payroll preparation.",
@@ -8008,6 +8076,18 @@
           "description": "Retention rules need counsel review before activation; nothing is deleted automatically."
         }
       }
+    },
+    "coverage": {
+      "kicker": "Availability",
+      "title": "Built for African employers, opened country by country",
+      "intro": "DivalHR works in English and French for organizations across Africa. We open each country deliberately, so you know exactly what is available where you operate.",
+      "coreHr": "Core HR and workforce operations",
+      "payroll": "Payroll and statutory rules",
+      "payrollCore": "Payroll preparation works from contractual gross pay. Statutory deductions, filing and verified payslips for this country are offered once its rules are professionally verified and active.",
+      "coreHrNote": "Organization structure, employee records, leave and secure access, with onboarding guided by our team.",
+      "otherTitle": "Other countries",
+      "otherBody": "Tell us where you operate and we will say plainly what we can offer today and what would be needed.",
+      "disclosure": "A country appears here only when its availability has been confirmed. Choosing a country in a form is not a statement that DivalHR is available or legally supported there."
     },
     "ai": {
       "kicker": "Dival AI",

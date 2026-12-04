@@ -65,6 +65,12 @@ public class SecurityConfig {
   static final String PUBLIC_PARTNER_APPLICATION = "/api/v1/public/partner-applications";
 
   /**
+   * LAUNCH-003: the anonymous evaluation request. It is the only commercial-intake route in the
+   * public allowlist and creates no tenant, account, invitation or access.
+   */
+  static final String PUBLIC_EVALUATION_REQUEST = "/api/v1/public/evaluation-requests";
+
+  /**
    * Anonymous {@code /api/v1/public/**} endpoints ({@code x-divalhr-scope: public}). This chain has
    * no resource server: access tokens are neither required nor read, so a bearer token can never
    * change what these endpoints return. Everything else under the prefix is denied.
@@ -96,6 +102,8 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, PUBLIC_PARTNER_CALLBACK)
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, PUBLIC_PARTNER_APPLICATION)
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, PUBLIC_EVALUATION_REQUEST)
                     .permitAll()
                     .anyRequest()
                     .denyAll())

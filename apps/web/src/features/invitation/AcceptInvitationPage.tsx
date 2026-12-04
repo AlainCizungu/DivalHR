@@ -39,6 +39,24 @@ function outcomeOf(status: number, error: unknown): Outcome {
 }
 
 /**
+ * One safe next step for every unusable link, whatever the reason (E5): a person whose link was
+ * already used probably has an account, so sign-in and password recovery are offered without the
+ * page ever saying why the link failed.
+ */
+function AlreadyHaveAccess() {
+  const { t } = useTranslation();
+  const { signIn } = useAuth();
+  return (
+    <div data-testid="invitation-next-step">
+      <p className="muted">{t('invitation.alreadyHaveAccess')}</p>
+      <button type="button" className="button button--secondary" onClick={() => void signIn('/')}>
+        {t('invitation.signIn')}
+      </button>
+    </div>
+  );
+}
+
+/**
  * The anonymous invitation page (MVP-010). The token is taken from the fragment, removed from the
  * address bar at once, kept only in memory and sent only in POST bodies through a client that
  * never attaches an access token. Responses are no-store and are never cached by the browser or
@@ -160,7 +178,12 @@ export function AcceptInvitationPage() {
       {state.kind === 'working' && state.step === 'inspect' && (
         <p className="muted">{t('invitation.checking')}</p>
       )}
-      {state.kind === 'missing' && <p>{t('invitation.missing')}</p>}
+      {state.kind === 'missing' && (
+        <>
+          <p>{t('invitation.missing')}</p>
+          <AlreadyHaveAccess />
+        </>
+      )}
       {preview && (
         <div data-testid="invitation-preview">
           <p>{t('invitation.summary', { role: t(`invitation.roles.${preview.role}`) })}</p>
@@ -181,6 +204,7 @@ export function AcceptInvitationPage() {
         {state.kind === 'cannotAccept' && (
           <p className="error-summary">{t('invitation.cannotAccept')}</p>
         )}
+        {(state.kind === 'invalid' || state.kind === 'cannotAccept') && <AlreadyHaveAccess />}
         {state.kind === 'retryable' && (
           <div className="error-summary">
             <p>{t(state.messageKey)}</p>

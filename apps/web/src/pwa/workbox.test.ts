@@ -102,6 +102,8 @@ describe('commercial website under the service worker (LAUNCH-004)', () => {
       '/legal/privacy',
       '/legal/terms',
       '/partners/apply',
+      '/evaluation',
+      '/evaluation?intent=demo',
       '/invitation',
     ]) {
       expect(denied(path), path).toBe(false);

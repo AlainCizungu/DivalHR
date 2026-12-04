@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "approved": {
+    "on": "2026-12-02",
+    "by": "Product owner scope decision recorded on Issue #242 (LAUNCH-003, country matrix: DRC only)",
+    "rule": "A country is listed only when its status is explicitly approved here with evidence. A country appearing in a form field is never proof of support."
+  },
+  "coreHrStatuses": {
+    "CONTROLLED_ONBOARDING": {
+      "en": "Guided onboarding",
+      "fr": "Mise en place accompagnée"
+    }
+  },
+  "payrollStatuses": {
+    "NOT_YET_AVAILABLE": {
+      "en": "Not yet available",
+      "fr": "Pas encore disponible"
+    }
+  },
+  "countries": [
+    {
+      "code": "CD",
+      "name": {
+        "en": "Democratic Republic of the Congo",
+        "fr": "République démocratique du Congo"
+      },
+      "coreHr": "CONTROLLED_ONBOARDING",
+      "coreHrCapabilities": [
+        "organization-structure",
+        "employee-records",
+        "leave-management",
+        "access-mfa"
+      ],
+      "payroll": "NOT_YET_AVAILABLE",
+      "payrollCapability": "statutory-rule-packs",
+      "evidence": [
+        "docs/COMMERCIAL-LAUNCH-TRUTH.md: organization-structure, employee-records, leave-management and access-mfa are available (launch-truth.json, release 225da6c).",
+        "docs/BACKLOG.md and launch-truth.json statutory-rule-packs: the DRC pack CD-SALARY-PREVIEW is a draft and inactive, so no statutory deduction, filing or verified payslip claim is made for this country.",
+        "launch-truth.json bilingual-experience: the French and English product is available."
+      ]
+    }
+  ],
+  "otherCountries": {
+    "status": "INQUIRY_ONLY",
+    "note": "Every other country is inquiry-only. No Africa-wide list is published."
+  }
+}

@@ -4,7 +4,9 @@
   "enabled": true,
   "sslRequired": "none",
   "registrationAllowed": false,
-  "resetPasswordAllowed": false,
+  "resetPasswordAllowed": true,
+  "loginTheme": "divalhr",
+  "actionTokenGeneratedByUserLifespan": 900,
   "rememberMe": false,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
@@ -1258,7 +1260,7 @@
         },
         {
           "authenticatorFlow": true,
-          "requirement": "CONDITIONAL",
+          "requirement": "DISABLED",
           "priority": 40,
           "autheticatorFlow": true,
           "flowAlias": "Reset - Conditional OTP",
@@ -1523,9 +1525,11 @@
   ],
   "localizationTexts": {
     "en": {
+      "divalhrSignInFailed": "Sign-in failed. Check your details and try again.",
       "divalhrMfaEnrollmentRequired": "Your role requires an authenticator app, and none is set up for your account yet. Ask your administrator to send you a setup link."
     },
     "fr": {
+      "divalhrSignInFailed": "Connexion impossible. Vérifiez vos informations et réessayez.",
       "divalhrMfaEnrollmentRequired": "Votre rôle exige une application d’authentification, et aucune n’est encore configurée pour votre compte. Demandez à votre administrateur de vous envoyer un lien de configuration."
     }
   },

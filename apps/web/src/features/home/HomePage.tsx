@@ -1,4 +1,4 @@
-import { lazy, Suspense, useId } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useSession, useSessionRetry } from '../../app/SessionProvider';
@@ -14,9 +14,12 @@ import {
   Skeleton,
   StatusBadge,
 } from '../../ui/primitives';
+// A1 (Issue #242): imported, not lazy. The commercial frame (header and footer) renders at once, so a
+// lazy page boundary left the footer under a short skeleton and pushed it down when the page arrived
+// (CLS 0.56 desktop, 0.75 mobile measured; 0 after). The page is about 24 KB of the main bundle.
+import CommercialPage from '../commercial/CommercialPage';
 import { ContractAttentionCard } from './ContractAttentionCard';
 import { TeamAttendanceCard } from './TeamAttendanceCard';
-import { EMPLOYEE_ROADMAP, TENANT_ADMIN_ROADMAP, type RoadmapItem } from './roadmap';
 
 /**
  * UI-001 role homes, refreshed by UI-003 (Issue #103) with the shipped leave and scheduling
@@ -29,31 +32,6 @@ import { EMPLOYEE_ROADMAP, TENANT_ADMIN_ROADMAP, type RoadmapItem } from './road
  * B60B-8, shown only while the caller's queue is not empty, without a count). Each section appears for the role that can open its destinations; users with
  * several roles see each of their sections (D13, UI3-6).
  */
-
-function Roadmap({ items }: { items: RoadmapItem[] }) {
-  const { t } = useTranslation();
-  const id = useId();
-  return (
-    <section className="home-section" aria-labelledby={id} data-testid="roadmap">
-      <div className="home-section__header">
-        <h2 id={id}>{t('roadmap.title')}</h2>
-        <p>{t('roadmap.description')}</p>
-      </div>
-      <ul className="roadmap">
-        {items.map((item) => (
-          <li key={item.id} className="roadmap__item">
-            <Icon name={item.icon} />
-            <div>
-              <p className="roadmap__title">{t(`roadmap.items.${item.id}.title`)}</p>
-              <p className="roadmap__description">{t(`roadmap.items.${item.id}.description`)}</p>
-              <StatusBadge tone="neutral">{t('roadmap.badge')}</StatusBadge>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
 
 interface CardDef {
   to: string;
@@ -487,9 +465,6 @@ function headerFor(roles: readonly Role[]): 'platform' | 'tenant' | 'employee' {
   return 'employee';
 }
 
-/** LAUNCH-004: the public commercial page, loaded only for anonymous visitors (D8). */
-const CommercialPage = lazy(() => import('../commercial/CommercialPage'));
-
 export function HomePage() {
   const { t } = useTranslation();
   const session = useSession();
@@ -497,11 +472,7 @@ export function HomePage() {
   const { signOut } = useAuth();
 
   if (session.kind === 'anonymous') {
-    return (
-      <Suspense fallback={<Skeleton lines={4} />}>
-        <CommercialPage />
-      </Suspense>
-    );
+    return <CommercialPage />;
   }
   if (session.kind === 'loading') {
     return (
@@ -568,8 +539,6 @@ export function HomePage() {
       {roles.includes('platform-admin') && <PlatformSection />}
       {isTenantAdmin && <TenantAdminSections />}
       {isEmployee && <EmployeeSection />}
-      {isTenantAdmin && <Roadmap items={TENANT_ADMIN_ROADMAP} />}
-      {isEmployee && !isTenantAdmin && <Roadmap items={EMPLOYEE_ROADMAP} />}
     </div>
   );
 }

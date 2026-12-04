@@ -1,5 +1,7 @@
 # Build context of infrastructure/docker/keycloak/Dockerfile (the repository root): only the
-# already-built, recorded provisioning JAR (ops/build/keycloak-provisioning-jar.sh). BuildKit uses
+# already-built, recorded provisioning JAR and the sign-in theme (static files) (ops/build/keycloak-provisioning-jar.sh). BuildKit uses
 # this file instead of /.dockerignore. The sources and the Gradle wrapper are not part of the image build.
 *
 !infrastructure/docker/keycloak/build/divalhr-provisioning.jar
+!infrastructure/docker/keycloak/themes/divalhr
+!infrastructure/docker/keycloak/themes/divalhr/**

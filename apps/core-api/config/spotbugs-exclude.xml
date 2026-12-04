@@ -18,6 +18,11 @@
     <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
     <Class name="~com\.divalhr\.core\.integrations\.partner\.PartnerApplication(Bodies|Repository)\$.*"/>
   </Match>
+  <!-- LAUNCH-003: the evaluation-request documentation body is an immutable data holder built for one call. -->
+  <Match>
+    <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    <Class name="~com\.divalhr\.core\.integrations\.evaluation\.EvaluationRequestBodies\$.*"/>
+  </Match>
   <!-- MVP-120F: the referral request parser returns null for an absent or malformed flag (a third state next to true and false); the null is always rejected with a field error before use. -->
   <Match>
     <Bug pattern="NP_BOOLEAN_RETURN_NULL"/>
@@ -79,6 +84,9 @@
       <Class name="com.divalhr.core.integrations.partner.PartnerReviewService"/>
       <Class name="com.divalhr.core.integrations.partner.PartnerApplicationPublicController"/>
       <Class name="com.divalhr.core.integrations.partner.PartnerApplicationReviewController"/>
+      <!-- LAUNCH-003: the evaluation-request service and controller hold injected singletons. -->
+      <Class name="com.divalhr.core.integrations.evaluation.EvaluationRequestService"/>
+      <Class name="com.divalhr.core.integrations.evaluation.EvaluationRequestPublicController"/>
       <!-- MVP-120E: the partner-account and catalogue services and controllers hold injected singletons. -->
       <Class name="com.divalhr.core.integrations.partner.catalogue.PartnerAccountService"/>
       <Class name="com.divalhr.core.integrations.partner.catalogue.PartnerCatalogueService"/>
@@ -345,6 +353,12 @@
   <Match>
     <Bug pattern="CT_CONSTRUCTOR_THROW"/>
     <Class name="~com\.divalhr\.core\.integrations\.partner\.Partner(EmailLimiter|Crypto)"/>
+  </Match>
+  <!-- LAUNCH-003: the evaluation-request limiter validates its property in the constructor and fails
+       closed at startup, exactly like the partner limiter above. -->
+  <Match>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    <Class name="com.divalhr.core.integrations.evaluation.EvaluationEmailLimiter"/>
   </Match>
   <!-- MVP-120E: the partner account and catalogue bodies and the repository row are immutable records
        built for one response (or one transaction) and never shared, cached or mutated; their lists and
