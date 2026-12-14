@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CORE_API, USERS, enterCode, mailTo, openSecretLink, typeSecret } from './support';
+import {
+  CORE_API,
+  TOTP_SEEDS,
+  USERS,
+  freshCode,
+  mailTo,
+  openSecretLink,
+  typeCode,
+  typeSecret,
+} from './support';
 
 // LAUNCH-003 follow-up (Issue #242, launch gate): password recovery against the real Keycloak.
 //
@@ -21,6 +30,26 @@ const RECOVERY_ADDRESS = 'dev-platform-recovery@example.com';
 const MAILPIT = process.env.E2E_MAILPIT_URL ?? 'http://127.0.0.1:8025';
 const RESET_LINK = /https?:\/\/[^\s"<>]+\/login-actions\/action-token\?[^\s"<>]+/u;
 const RESET_SUBJECT = /password|mot de passe|réinitialis/iu;
+
+/** Where the browser is, for a failure message: path, title and the first words (no secrets here). */
+async function where(page: Page): Promise<string> {
+  try {
+    const text = (await page.locator('body').innerText()).replace(/\s+/gu, ' ').slice(0, 300);
+    return `${new URL(page.url()).port}${new URL(page.url()).pathname} | ${await page.title()} | ${text}`;
+  } catch {
+    return 'page is navigating';
+  }
+}
+
+/** Waits for a locator and, when it never shows, fails with a description of the page instead. */
+async function appears(page: Page, name: string, selector: string) {
+  await expect
+    .poll(async () => ((await page.locator(selector).count()) > 0 ? 'FOUND' : await where(page)), {
+      message: `waiting for ${name}`,
+      timeout: 20_000,
+    })
+    .toBe('FOUND');
+}
 
 async function clearMailbox(address: string) {
   await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${address}"`)}`, {
@@ -56,7 +85,7 @@ async function resetLink(page: Page): Promise<string> {
 
 async function setNewPassword(page: Page, link: string) {
   await openSecretLink(page, link);
-  await page.locator('#password-new').waitFor();
+  await appears(page, 'the new-password form', '#password-new');
   await typeSecret(page, '#password-new', RECOVERY_PASSWORD);
   await typeSecret(page, '#password-confirm', RECOVERY_PASSWORD);
   await page.locator('form [type="submit"]').first().click();
@@ -99,17 +128,22 @@ test.describe.serial('Launch gate: password recovery keeps MFA', { tag: '@identi
 
     // The authenticator step must follow the new password, on the identity provider. Reaching the
     // application here would mean the reset skipped the second factor (the defect this gate found).
-    await expect
-      .poll(async () => {
-        if (new URL(page.url()).port !== IDENTITY_PORT) return 'LEFT-IDENTITY-PROVIDER';
-        return (await page.locator('#otp').count()) > 0 ? 'AUTHENTICATOR-STEP' : 'PENDING';
-      })
-      .toBe('AUTHENTICATOR-STEP');
+    await appears(page, 'the authenticator step', '#otp');
+    expect(new URL(page.url()).port).toBe(IDENTITY_PORT);
     expect(appCallbacks).toEqual([]);
     expect(bearer).toBeUndefined();
 
     // With the current code the user is signed in: the factor is required, not blocking.
-    await enterCode(page, RECOVERY_USER);
+    const seed = TOTP_SEEDS[RECOVERY_USER] ?? '';
+    await typeCode(page, '#otp', await freshCode(page, RECOVERY_USER, seed));
+    await appears(page, 'the submit button', '#kc-login');
+    await page.locator('#kc-login').click();
+    await expect
+      .poll(async () => (new URL(page.url()).port === IDENTITY_PORT ? await where(page) : 'APP'), {
+        message: 'waiting for the application after the code',
+        timeout: 20_000,
+      })
+      .toBe('APP');
     await expect.poll(() => bearer).toBeDefined();
   });
 
