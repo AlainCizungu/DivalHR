@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CORE_API, IDENTITY_HOST, USERS, mailTo, openSecretLink, typeSecret } from './support';
+import { CORE_API, USERS, enterCode, mailTo, openSecretLink, typeSecret } from './support';
 
 // LAUNCH-003 follow-up (Issue #242, launch gate): password recovery against the real Keycloak.
 //
 //   1. the confirmation never reveals whether the address has an account;
 //   2. a privileged user who resets the password by e-mail is NOT signed into the application
-//      without the second factor: Keycloak must stop at the authenticator step (or ask for the
-//      sign-in again), and the application must never receive a code or a token;
+//      without the second factor: Keycloak must stop at the authenticator step, the application
+//      receives no code or token until the current code is entered, and then the user is signed in;
 //   3. the reset link works once: a second use shows the expired-link page.
 //
 // `dev-platform-recovery` exists only for this test (published development seed, platform-admin,
@@ -15,6 +15,8 @@ import { CORE_API, IDENTITY_HOST, USERS, mailTo, openSecretLink, typeSecret } fr
 // step. The authenticator step is never completed: only its presence is asserted.
 
 const [RECOVERY_USER, RECOVERY_PASSWORD] = USERS.platformRecovery;
+// Keycloak and the application share the host name and differ by port.
+const IDENTITY_PORT = new URL(process.env.E2E_IDENTITY_URL ?? 'http://localhost:8180').port;
 const RECOVERY_ADDRESS = 'dev-platform-recovery@example.com';
 const MAILPIT = process.env.E2E_MAILPIT_URL ?? 'http://127.0.0.1:8025';
 const RESET_LINK = /https?:\/\/[^\s"<>]+\/login-actions\/action-token\?[^\s"<>]+/u;
@@ -95,24 +97,20 @@ test.describe.serial('Launch gate: password recovery keeps MFA', { tag: '@identi
 
     await setNewPassword(page, link);
 
-    // Safe outcomes: the authenticator step, or the sign-in form again, on the identity host.
-    // Reaching the application with an authorization code would mean the reset skipped the factor.
+    // The authenticator step must follow the new password, on the identity provider. Reaching the
+    // application here would mean the reset skipped the second factor (the defect this gate found).
     await expect
-      .poll(
-        async () => {
-          if (new URL(page.url()).hostname !== IDENTITY_HOST) return 'LEFT-IDENTITY-HOST';
-          if ((await page.locator('#otp').count()) > 0) return 'AUTHENTICATOR-STEP';
-          if ((await page.locator('#username').count()) > 0) return 'SIGN-IN-AGAIN';
-          const excerpt = (await page.locator('body').innerText())
-            .replace(/\s+/gu, ' ')
-            .slice(0, 300);
-          return `PENDING ${new URL(page.url()).pathname} | ${await page.title()} | ${excerpt}`;
-        },
-        { timeout: 20_000 },
-      )
-      .toMatch(/^(AUTHENTICATOR-STEP|SIGN-IN-AGAIN)$/u);
+      .poll(async () => {
+        if (new URL(page.url()).port !== IDENTITY_PORT) return 'LEFT-IDENTITY-PROVIDER';
+        return (await page.locator('#otp').count()) > 0 ? 'AUTHENTICATOR-STEP' : 'PENDING';
+      })
+      .toBe('AUTHENTICATOR-STEP');
     expect(appCallbacks).toEqual([]);
     expect(bearer).toBeUndefined();
+
+    // With the current code the user is signed in: the factor is required, not blocking.
+    await enterCode(page, RECOVERY_USER);
+    await expect.poll(() => bearer).toBeDefined();
   });
 
   test('the reset link works once and the second use is refused with the expired-link page', async ({
@@ -120,7 +118,7 @@ test.describe.serial('Launch gate: password recovery keeps MFA', { tag: '@identi
   }) => {
     const link = await resetLink(page);
     await setNewPassword(page, link);
-    await expect(page.locator('#otp, #username').first()).toBeVisible();
+    await expect(page.locator('#otp')).toBeVisible();
 
     await page.context().clearCookies();
     await openSecretLink(page, link);

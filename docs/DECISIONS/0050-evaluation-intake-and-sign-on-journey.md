@@ -30,7 +30,7 @@ unbranded, English-biased sign-in with no password recovery.
 4. **Password recovery (E4).** The development realm turns recovery on, with a 15-minute single-use link
    (`actionTokenGeneratedByUserLifespan`). Every failed sign-in, including locked and disabled accounts, shows one generic
    text; the reset confirmation never says whether the address matched. The reset flow no longer offers to re-enroll an
-   authenticator by e-mail alone (`Reset - Conditional OTP` disabled), so a mailbox cannot replace MFA. `verify-realm` gains the
+   authenticator by e-mail alone (the built-in `reset-otp` step is not used), so a mailbox cannot replace MFA. Correction (follow-up PR, launch gate): disabling that step also removed every second-factor check, and the browser test showed a privileged user signed in after an e-mail reset with no code. `Reset - Conditional OTP` is now CONDITIONAL with `conditional-user-configured` and `auth-otp-form`, so a reset needs the link and the current code and never re-enrols the authenticator; the `verify-realm` rule `password-reset-keeps-second-factor` pins it. `verify-realm` gains the
    rule `sign-in-theme-and-recovery`.
 5. **Invitations (E5).** An unusable link (expired, replaced, revoked, used or malformed) keeps one answer, and now offers a
    single safe next step: sign in, or use "Forgot your password?", or ask the administrator. The page still never says why.
@@ -65,7 +65,7 @@ endpoints are interfaces and documented follow-ups, not changes in this decision
 ## Follow-ups (after the freeze, separate PRs and approvals)
 
 - **Production realm.** Apply the same settings in `ops/production/render-realm.py`: `loginTheme=divalhr`, `resetPasswordAllowed`,
-  the 900-second link lifespan, the disabled `Reset - Conditional OTP` execution and the `divalhrSignInFailed` texts; add the
+  the 900-second link lifespan, the `Reset - Conditional OTP` sub-flow with `auth-otp-form` (see the correction above) and the `divalhrSignInFailed` texts; add the
   theme to the production image manifest. Not done here by rule.
 - **Existing realms** (hr-dev `divalhr-test`) are not re-imported by Keycloak: set the theme, recovery and lifespan through the
   admin console or API, then run `pnpm realm:verify`.

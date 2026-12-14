@@ -80,6 +80,17 @@ const EXPECTED_FLOW = [
   [2, 'REQUIRED', 'allow-access-authenticator'],
 ];
 
+/** The reset-credentials flow: a password reset by e-mail must still demand the current code. */
+export const RESET_FLOW = 'reset credentials';
+const EXPECTED_RESET_FLOW = [
+  [0, 'REQUIRED', 'reset-credentials-choose-user'],
+  [0, 'REQUIRED', 'reset-credential-email'],
+  [0, 'REQUIRED', 'reset-password'],
+  [0, 'CONDITIONAL', 'flow:Reset - Conditional OTP'],
+  [1, 'REQUIRED', 'conditional-user-configured'],
+  [1, 'REQUIRED', 'auth-otp-form'],
+];
+
 /**
  * Reads everything the rules need. `get(path)` returns parsed JSON for an admin-API path relative
  * to the realm ('' is the realm itself).
@@ -87,6 +98,9 @@ const EXPECTED_FLOW = [
 export async function collect(get, getRoot) {
   const realm = await get('');
   const executions = await get(`/authentication/flows/${encodeURIComponent(FLOWS.top)}/executions`);
+  const resetExecutions = await get(
+    `/authentication/flows/${encodeURIComponent(RESET_FLOW)}/executions`,
+  );
   const configs = {};
   for (const execution of executions) {
     if (execution.authenticationConfig) {
@@ -180,6 +194,7 @@ export async function collect(get, getRoot) {
   return {
     realm,
     executions,
+    resetExecutions,
     configs,
     provisioning: {
       allClients,
@@ -257,6 +272,19 @@ export const RULES = [
           e.authenticationFlow ? `flow:${e.displayName}` : e.providerId,
         ]),
       ) === JSON.stringify(EXPECTED_FLOW),
+  ],
+  [
+    // LAUNCH-003 launch gate: a mailbox alone must not open a session for a user with an
+    // authenticator, and must not be able to replace it (no `reset-otp`).
+    'password-reset-keeps-second-factor',
+    (s) =>
+      JSON.stringify(
+        s.resetExecutions.map((e) => [
+          e.level,
+          e.requirement,
+          e.authenticationFlow ? `flow:${e.displayName}` : e.providerId,
+        ]),
+      ) === JSON.stringify(EXPECTED_RESET_FLOW),
   ],
   [
     'loa-levels',
