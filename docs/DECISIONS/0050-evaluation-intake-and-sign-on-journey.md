@@ -71,5 +71,7 @@ endpoints are interfaces and documented follow-ups, not changes in this decision
   admin console or API, then run `pnpm realm:verify`.
 - **Live proof, blocked.** After a reset the session's level of authentication must still demand the second factor for
   privileged roles (the web client's `minimum.acr.value`); this is believed to hold and must be shown in a real Keycloak run.
+  Addendum (follow-up PR): `e2e/password-recovery.spec.ts` asserts this in the CI stack (dev realm); the same check on hr-dev and
+  production stays part of live acceptance and is blocked with AWS.
   Per-address throttling of reset e-mails relies on Keycloak's own brute-force settings until production mail exists.
 - **Intake notification.** Delivering `notification_state=PENDING` rows to the sales mailbox needs the production mail interface.

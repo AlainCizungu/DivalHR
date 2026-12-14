@@ -32,6 +32,7 @@ import {
 import { TOTP_SEEDS, totp } from './credentials.ts';
 import globalSetup from './global-setup.ts';
 import { check, scanText, seedCodes, textsOf } from './hygiene.ts';
+import { LOG_PROBES } from './log-probes.ts';
 import { MAX_ATTEMPTS, retryAfterSeconds, retryOn429 } from './rate-limit.ts';
 import { acquireStatutoryPackLock } from './statutory-pack-lock.ts';
 import {
@@ -229,6 +230,23 @@ void describe('hygiene check (A75-3)', () => {
     assert.deepEqual(kinds(composeLog, 'password dev-only-Admin-A-2026'), ['seed password']);
     assert.deepEqual(kinds(composeLog, `seed ${seed}`), ['TOTP seed']);
     assert.deepEqual(kinds(report, `typed ${code} into #otp`), ['TOTP code']);
+  });
+
+  void it('finds the log-privacy probe values in a captured log but not in Playwright output', () => {
+    const kinds = (file: string, text: string) => scanText(file, text, codes).map((f) => f.kind);
+    for (const probe of [
+      LOG_PROBES.contactName,
+      LOG_PROBES.workEmail,
+      LOG_PROBES.organization,
+      LOG_PROBES.message,
+      LOG_PROBES.wrongPassword,
+    ]) {
+      assert.deepEqual(kinds(composeLog, `request body ${probe}`), [
+        'privacy probe value in a log',
+      ]);
+      assert.deepEqual(kinds(report, `fill ${probe}`), []);
+    }
+    assert.deepEqual(kinds(composeLog, 'evaluation_request_received outcome=recorded'), []);
   });
 
   void it('decodes the archive embedded in an HTML report and scans its entries', () => {

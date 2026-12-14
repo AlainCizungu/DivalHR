@@ -1,0 +1,11 @@
+// LAUNCH-003 follow-up (launch gate): SYNTHETIC values that log-privacy.spec.ts sends through the
+// real stack and that must never appear in any service log. They are deliberately distinctive, so a
+// match in a log is a leak and not a coincidence. hygiene.ts scans captured logs for them.
+export const LOG_PROBES = {
+  contactName: 'Logprobe Sentinel Person',
+  workEmail: 'logprobe-sentinel@example.test',
+  organization: 'Logprobe Sentinel Organization',
+  message: 'LOGPROBE-MESSAGE-7f3a9c41',
+  wrongPassword: 'LogProbe-Wrong-Password-7f3a9c41',
+  unknownUser: 'logprobe.unknown.user',
+} as const;

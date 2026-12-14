@@ -124,10 +124,37 @@ jobs:
       - run: pnpm --filter @divalhr/web exec playwright install --with-deps chromium
       # DEVX-001A: features in parallel (SSO sessions from one real MFA sign-in per role), then the
       # identity tests alone; both always run and the step fails if either fails.
+      - name: Record the start of the browser suite
+        run: echo "E2E_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - name: Playwright browser suite (features, then identity)
         run: pnpm --filter @divalhr/web run e2e:suite
         env:
           CI: 'true'
+      # LAUNCH-003 launch gate: every service log of the run is captured and scanned for the probe
+      # values the log-privacy test sent, seed passwords and authenticator seeds, tokens and session
+      # cookies. The step names files and kinds only; it never prints a matched value.
+      - name: Log privacy (service logs contain no personal data, credentials or tokens)
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/compose-logs"
+          docker compose -f infrastructure/docker/compose.yaml --env-file .env.example logs --no-color > "$RUNNER_TEMP/compose-logs/compose.log"
+          node apps/web/e2e/hygiene.ts --since "$E2E_STARTED" "$RUNNER_TEMP/compose-logs"
+      # LAUNCH-003 follow-up: screenshots of the anonymous journey at 320, 390, 640, 1280 and
+      # 1440 px and at 200% and 400% zoom, with a no-horizontal-overflow assertion on each page.
+      - name: LAUNCH-003 responsive evidence (screenshots)
+        if: always()
+        working-directory: apps/web
+        run: npx playwright test --project=features --no-deps e2e/evidence/launch-003.evidence.spec.ts
+        env:
+          EVIDENCE: '1'
+          EVIDENCE_DIR: ${{ runner.temp }}/launch-003-evidence
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: launch-003-evidence
+          path: ${{ runner.temp }}/launch-003-evidence
+          retention-days: 30
+          if-no-files-found: warn
       - name: Membership preflight (read-only; MVP-012A, counts and IDs only)
         run: pnpm membership:preflight
         env:
