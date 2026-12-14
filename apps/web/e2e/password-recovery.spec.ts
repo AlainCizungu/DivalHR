@@ -103,7 +103,10 @@ test.describe.serial('Launch gate: password recovery keeps MFA', { tag: '@identi
           if (new URL(page.url()).hostname !== IDENTITY_HOST) return 'LEFT-IDENTITY-HOST';
           if ((await page.locator('#otp').count()) > 0) return 'AUTHENTICATOR-STEP';
           if ((await page.locator('#username').count()) > 0) return 'SIGN-IN-AGAIN';
-          return 'PENDING';
+          const excerpt = (await page.locator('body').innerText())
+            .replace(/\s+/gu, ' ')
+            .slice(0, 300);
+          return `PENDING ${new URL(page.url()).pathname} | ${await page.title()} | ${excerpt}`;
         },
         { timeout: 20_000 },
       )
