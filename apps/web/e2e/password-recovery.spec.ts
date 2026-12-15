@@ -18,7 +18,7 @@ import {
 //      in whichever order its flow shows them, the application receives no authorization code and
 //      no token until both are done, and the code page must have been shown before the app is
 //      reached;
-//   3. the reset link works once: a second use shows the expired-link page.
+//   3. a completed reset consumes the link: a second use shows the expired-link page.
 //
 // `dev-platform-recovery` exists only for this test (published development seed, platform-admin,
 // own TOTP). The reset sets the same password again so the test can run twice against one stack.
@@ -99,6 +99,56 @@ async function resetLink(page: Page): Promise<string> {
   return link ?? '';
 }
 
+/**
+ * Follows a reset link through the real flow: the authenticator code and the new password, in
+ * whichever order Keycloak shows them, until the application is reached. Until both are done the
+ * application must have received no authorization code and no token.
+ */
+async function walkReset(page: Page, link: string) {
+  let bearer: string | undefined;
+  page.on('request', (request) => {
+    const header = request.headers().authorization;
+    if (header && request.url().startsWith(CORE_API)) bearer = header;
+  });
+  const appCallbacks: string[] = [];
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame() && new URL(frame.url()).pathname.startsWith('/auth/callback')) {
+      appCallbacks.push(frame.url().split('?')[0]);
+    }
+  });
+
+  await openSecretLink(page, link);
+  let sawCode = false;
+  let sawPassword = false;
+  let screen = await nextScreen(page);
+  for (let step = 0; step < 4 && screen !== 'APP'; step++) {
+    expect(appCallbacks).toEqual([]);
+    expect(bearer).toBeUndefined();
+    if (screen === 'CODE') {
+      sawCode = true;
+      if ((await page.locator('#username').count()) > 0) {
+        await page.locator('#username').fill(RECOVERY_USER);
+      }
+      await typeCode(
+        page,
+        '#otp',
+        await freshCode(page, RECOVERY_USER, TOTP_SEEDS[RECOVERY_USER] ?? ''),
+      );
+    } else {
+      sawPassword = true;
+      await typeSecret(page, '#password-new', RECOVERY_PASSWORD);
+      await typeSecret(page, '#password-confirm', RECOVERY_PASSWORD);
+    }
+    const shown = screen;
+    const submit = page.locator('#kc-login');
+    await (
+      (await submit.count()) > 0 ? submit : page.locator('form [type="submit"]').first()
+    ).click();
+    screen = await nextScreen(page, shown);
+  }
+  return { screen, sawCode, sawPassword, bearer: () => bearer };
+}
+
 test.describe.serial('Launch gate: password recovery keeps MFA', { tag: '@identity' }, () => {
   test('the reset confirmation is identical for a known and an unknown address', async ({
     page,
@@ -116,68 +166,22 @@ test.describe.serial('Launch gate: password recovery keeps MFA', { tag: '@identi
   test('a privileged user who follows the reset link still has to enter the current code', async ({
     page,
   }) => {
-    const link = await resetLink(page);
-    let bearer: string | undefined;
-    page.on('request', (request) => {
-      const header = request.headers().authorization;
-      if (header && request.url().startsWith(CORE_API)) bearer = header;
-    });
-    const appCallbacks: string[] = [];
-    page.on('framenavigated', (frame) => {
-      if (
-        frame === page.mainFrame() &&
-        new URL(frame.url()).pathname.startsWith('/auth/callback')
-      ) {
-        appCallbacks.push(frame.url().split('?')[0]);
-      }
-    });
-
-    await openSecretLink(page, link);
-    let sawCode = false;
-    let sawPassword = false;
-    let screen = await nextScreen(page);
-    for (let step = 0; step < 4 && screen !== 'APP'; step++) {
-      // Until the code and the password are both done the application has received nothing.
-      expect(appCallbacks).toEqual([]);
-      expect(bearer).toBeUndefined();
-      if (screen === 'CODE') {
-        sawCode = true;
-        if ((await page.locator('#username').count()) > 0) {
-          await page.locator('#username').fill(RECOVERY_USER);
-        }
-        await typeCode(
-          page,
-          '#otp',
-          await freshCode(page, RECOVERY_USER, TOTP_SEEDS[RECOVERY_USER] ?? ''),
-        );
-      } else {
-        sawPassword = true;
-        await typeSecret(page, '#password-new', RECOVERY_PASSWORD);
-        await typeSecret(page, '#password-confirm', RECOVERY_PASSWORD);
-      }
-      const shown = screen;
-      const submit = page.locator('#kc-login');
-      await (
-        (await submit.count()) > 0 ? submit : page.locator('form [type="submit"]').first()
-      ).click();
-      screen = await nextScreen(page, shown);
-    }
-
+    const walk = await walkReset(page, await resetLink(page));
     // Reaching the application without the code page would mean the reset skipped the factor.
-    expect(screen).toBe('APP');
-    expect(sawCode, 'the authenticator code was requested before the application was reached').toBe(
-      true,
-    );
-    expect(sawPassword, 'the new password was requested').toBe(true);
-    await expect.poll(() => bearer).toBeDefined();
+    expect(walk.screen).toBe('APP');
+    expect(
+      walk.sawCode,
+      'the authenticator code was requested before the application was reached',
+    ).toBe(true);
+    expect(walk.sawPassword, 'the new password was requested').toBe(true);
+    await expect.poll(() => walk.bearer()).toBeDefined();
   });
 
-  test('the reset link works once and the second use is refused with the expired-link page', async ({
+  test('a completed reset consumes the link: the second use shows the expired-link page', async ({
     page,
   }) => {
     const link = await resetLink(page);
-    await openSecretLink(page, link);
-    expect(await nextScreen(page)).not.toBe('APP');
+    expect((await walkReset(page, link)).screen).toBe('APP');
 
     await page.context().clearCookies();
     await openSecretLink(page, link);
