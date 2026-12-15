@@ -15,6 +15,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { TOTP_SEEDS, USERS, totp } from './credentials.ts';
+import { LOG_PROBES } from './log-probes.ts';
 
 /** Larger generated files are not read; each one is a finding (R76-2: fail closed). */
 export const MAX_BYTES = 32 * 1024 * 1024;
@@ -125,6 +126,19 @@ export function scanText(file: string, text: string, codes: Set<string>): Findin
   }
   for (const secret of Object.values(TOTP_SEEDS)) {
     if (secret && text.includes(secret)) findings.push({ file, kind: 'TOTP seed' });
+  }
+  // Launch gate: values the log-privacy test sent (a form message, a contact address, a wrong
+  // password) must not be in any captured log. Playwright output is exempt: the test types them.
+  if (!isPlaywrightOutput(file)) {
+    for (const probe of [
+      LOG_PROBES.contactName,
+      LOG_PROBES.workEmail,
+      LOG_PROBES.organization,
+      LOG_PROBES.message,
+      LOG_PROBES.wrongPassword,
+    ]) {
+      if (text.includes(probe)) findings.push({ file, kind: 'privacy probe value in a log' });
+    }
   }
   if (isPlaywrightOutput(file)) {
     for (const match of text.matchAll(/(?<![0-9A-Za-z])[0-9]{6}(?![0-9A-Za-z])/gu)) {

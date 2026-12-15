@@ -402,6 +402,32 @@
       "requiredActions": []
     },
     {
+      "username": "dev-platform-recovery",
+      "enabled": true,
+      "email": "dev-platform-recovery@example.com",
+      "emailVerified": true,
+      "firstName": "Dev",
+      "lastName": "Platform Recovery",
+      "attributes": {
+        "tenant_id": ["00000000-0000-4000-8000-00000000000a"]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only-Recovery-2026",
+          "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "DEV-ONLY published seed authenticator",
+          "secretData": "{\"value\": \"dev-only-totp-platform-recovery-2026\"}",
+          "credentialData": "{\"subType\": \"totp\", \"digits\": 6, \"counter\": 0, \"period\": 30, \"algorithm\": \"HmacSHA1\"}"
+        }
+      ],
+      "realmRoles": ["platform-admin"],
+      "requiredActions": []
+    },
+    {
       "username": "service-account-divalhr-core-provisioner",
       "enabled": true,
       "serviceAccountClientId": "divalhr-core-provisioner",
@@ -708,7 +734,7 @@
     },
     {
       "alias": "Reset - Conditional OTP",
-      "description": "Flow to determine if the OTP should be reset or not. Set to REQUIRED to force.",
+      "description": "DivalHR (LAUNCH-003 gate): after the new password, a user who has an authenticator must enter the current code. Never resets or re-enrols the authenticator.",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": true,
@@ -722,7 +748,7 @@
           "userSetupAllowed": false
         },
         {
-          "authenticator": "reset-otp",
+          "authenticator": "auth-otp-form",
           "authenticatorFlow": false,
           "requirement": "REQUIRED",
           "priority": 20,
@@ -1260,7 +1286,7 @@
         },
         {
           "authenticatorFlow": true,
-          "requirement": "DISABLED",
+          "requirement": "CONDITIONAL",
           "priority": 40,
           "autheticatorFlow": true,
           "flowAlias": "Reset - Conditional OTP",

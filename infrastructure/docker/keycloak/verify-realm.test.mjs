@@ -252,6 +252,23 @@ test('each misconfiguration fails its rule', async () => {
     ['brute-force-protection', (r) => (r.permanentLockout = true)],
     ['locales-and-messages', (r) => delete r.localizationTexts.fr.divalhrMfaEnrollmentRequired],
     ['login-and-admin-events', (r) => (r.adminEventsDetailsEnabled = true)],
+    [
+      'password-reset-keeps-second-factor',
+      (r) =>
+        (r.authenticationFlows
+          .find((f) => f.alias === 'reset credentials')
+          .authenticationExecutions.find(
+            (e) => e.flowAlias === 'Reset - Conditional OTP',
+          ).requirement = 'DISABLED'),
+    ],
+    [
+      'password-reset-keeps-second-factor',
+      (r) =>
+        (r.authenticationFlows
+          .find((f) => f.alias === 'Reset - Conditional OTP')
+          .authenticationExecutions.find((e) => e.authenticator === 'auth-otp-form').authenticator =
+          'reset-otp'),
+    ],
     ['sign-in-theme-and-recovery', (r) => delete r.loginTheme],
     ['sign-in-theme-and-recovery', (r) => (r.registrationAllowed = true)],
     ['sign-in-theme-and-recovery', (r) => (r.resetPasswordAllowed = false)],
