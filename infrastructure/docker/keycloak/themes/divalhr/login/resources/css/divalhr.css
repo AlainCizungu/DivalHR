@@ -14,6 +14,13 @@ body,
 .pf-v5-c-login__container {
   max-width: 100%;
 }
+/* The parent keycloak.v2 draws the brand header in white (with !important) for its dark page
+   background. This theme's page is light, so the header takes a dark colour: #1b1464 on #f6f5fb is
+   about 15:1 (WCAG 1.4.3 needs 4.5:1; 3:1 for large text). It holds for any header text. */
+.pf-v5-c-login #kc-header-wrapper,
+#kc-header-wrapper {
+  color: #1b1464 !important;
+}
 .pf-v5-c-login__main {
   border-radius: 12px;
   border-top: 4px solid #6d4de6;
