@@ -1554,7 +1554,16 @@ async function fakeKeycloakRealms({ corrupt = false } = {}) {
   let next = 1;
   const nid = (prefix) => `${prefix}-${next++}`;
   const state = { realms: {}, log: [] };
+  const usedGroupIds = new Set([
+    '6d0e7f3a-5b1c-4e2a-9f10-0000000000e1',
+    '6d0e7f3a-5b1c-4e2a-9f10-0000000000e2',
+  ]);
   const importRealm = (rep) => {
+    // Real Keycloak: group ids are unique across all realms, so an import that carries an id the
+    // stack already holds is a 409 (what failed the first CI run of the rehearsal).
+    for (const group of rep.groups ?? []) {
+      if (group.id && usedGroupIds.has(group.id)) return 'conflict';
+    }
     const flows = {};
     for (const flow of rep.authenticationFlows ?? []) {
       flows[flow.alias] = {
@@ -1605,7 +1614,7 @@ async function fakeKeycloakRealms({ corrupt = false } = {}) {
         return send(200, { access_token: 'op-token' });
       if (path === '/admin/realms' && req.method === 'POST') {
         if (state.realms[json.realm]) return send(409, { error: 'exists' });
-        importRealm(json);
+        if (importRealm(json) === 'conflict') return send(409, { error: 'group id exists' });
         return send(201);
       }
       let m = path.match(/^\/admin\/realms\/([^/]+)(\/.*)?$/);

@@ -100,9 +100,22 @@ def legacy_template(mutate=None):
     text = text.replace("${HR_DEV_ORIGIN}", "https://rehearsal.invalid")
     text = text.replace("${DIVALHR_KEYCLOAK_PROVISIONER_SECRET}", secrets.token_urlsafe(32))
     realm = json.loads(text)
+    drop_fixed_ids(realm)
     if mutate:
         mutate(realm)
     return realm
+
+
+def drop_fixed_ids(node):
+    """Group ids are unique across every realm of a Keycloak, and the fixture carries the ids the
+    real realm already uses, so the import would answer 409. Keycloak generates fresh ones."""
+    if isinstance(node, dict):
+        node.pop("id", None)
+        for value in node.values():
+            drop_fixed_ids(value)
+    elif isinstance(node, list):
+        for value in node:
+            drop_fixed_ids(value)
 
 
 def create_realm(kc, name, mutate=None):
