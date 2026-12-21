@@ -1662,7 +1662,15 @@ async function fakeKeycloakRealms({ corrupt = false } = {}) {
       if (rest === '/authentication/flows' && req.method === 'GET')
         return send(
           200,
-          Object.entries(realm.flows).map(([alias, f]) => ({ alias, builtIn: f.builtIn })),
+          // Real Keycloak lists top-level flows only: a sub-flow shows up as a row of its parent.
+          Object.entries(realm.flows)
+            .filter(
+              ([alias]) =>
+                !Object.values(realm.flows).some((f) =>
+                  f.rows.some((r) => r.authenticationFlow && r.displayName === alias),
+                ),
+            )
+            .map(([alias, f]) => ({ alias, builtIn: f.builtIn })),
         );
       if ((m = rest.match(/^\/authentication\/flows\/([^/]+)\/copy$/)) && req.method === 'POST') {
         if (!realm.flows[m[1]] || realm.flows[json.newName])

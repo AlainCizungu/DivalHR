@@ -166,17 +166,26 @@ def flat_rows(kc, realm, alias):
 
 
 def all_flows(kc, realm):
-    """Every flow: alias -> its flattened rows, with ids (so preservation is exact)."""
+    """Every flow: alias -> its flattened rows, with ids (so preservation is exact).
+
+    Keycloak lists only top-level flows; a sub-flow appears as a row (its alias is the row's
+    displayName), so the walk follows those rows to reach the built-in sub-flows too."""
     status, flows, _ = kc.api("GET", f"/{realm}/authentication/flows")
     if status != 200:
         fail(f"listing the flows returned {status}")
-    return {
-        flow["alias"]: [
+    result = {}
+    pending = [flow["alias"] for flow in flows]
+    while pending:
+        alias = pending.pop()
+        if alias in result:
+            continue
+        rows = flat_rows(kc, realm, alias)
+        result[alias] = [
             [r["id"], r.get("level", 0), r.get("providerId") or r.get("displayName"), r.get("requirement")]
-            for r in flat_rows(kc, realm, flow["alias"])
+            for r in rows
         ]
-        for flow in flows
-    }
+        pending.extend(r["displayName"] for r in rows if r.get("authenticationFlow") and r.get("displayName"))
+    return result
 
 
 def users_state(kc, realm):
