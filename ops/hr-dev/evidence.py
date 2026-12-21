@@ -186,9 +186,9 @@ def classify_diffs(repo: str, head: str, base: str | None, deployed: str | None)
 
 BASE_STEPS = ["deploy-first", "browser-suite", "realm-verify-final"]
 MIGRATION_STEPS = ["backup", "restore-drill", "rollback-migration"]
-IDENTITY_STEPS = ["rollback-identity-change"]
+IDENTITY_STEPS = ["realm-align-migration", "rollback-identity-change"]
 COMPLETE_STEPS = ["first-deploy-units-failure", "deploy-first", "browser-suite", "realm-verify-final",
-                  "backup", "host-lock-concurrency", "watchdog-failure-injection", "restore-drill",
+                  "realm-align-migration", "backup", "host-lock-concurrency", "watchdog-failure-injection", "restore-drill",
                   "upgrade-units-failure", "rollback-identity-change", "rollback-migration"]
 CLASSES = [DOCS, APP, MIGRATION, IDENTITY, "migration+identity", COMPLETE]
 

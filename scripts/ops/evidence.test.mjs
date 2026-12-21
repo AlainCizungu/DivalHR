@@ -196,9 +196,14 @@ describe('rehearsal step matrix (A75B-2)', () => {
       'restore-drill',
       'rollback-migration',
     ]);
-    assert.deepEqual(steps('identity'), [...base, 'rollback-identity-change']);
+    assert.deepEqual(steps('identity'), [
+      ...base,
+      'realm-align-migration',
+      'rollback-identity-change',
+    ]);
     assert.deepEqual(steps('migration+identity'), [
       ...base,
+      'realm-align-migration',
       'backup',
       'restore-drill',
       'rollback-identity-change',
@@ -228,6 +233,7 @@ const ALL = [
   'deploy-first',
   'browser-suite',
   'realm-verify-final',
+  'realm-align-migration',
   'backup',
   'host-lock-concurrency',
   'watchdog-failure-injection',
@@ -497,6 +503,25 @@ describe('deployment decision (A75-6, A75B-2..A75B-6)', () => {
       profile: 'pr',
       cls: 'migration',
       steps: [...APP_STEPS, 'backup', 'restore-drill', 'rollback-migration'],
+    });
+    // The realm alignment migration (R253-2) is the first identity step, so it is named first.
+    rejects(s, runs, /realm-align-migration is missing \(release class migration\+identity\)/u);
+
+    s = scenario({
+      'apps/web/src/auth/a.ts': 'x',
+      'apps/core-api/src/main/resources/db/migration/V9__x.sql': 'y',
+    });
+    runs = runsDir();
+    makeRun(s, runs, {
+      profile: 'pr',
+      cls: 'migration',
+      steps: [
+        ...APP_STEPS,
+        'realm-align-migration',
+        'backup',
+        'restore-drill',
+        'rollback-migration',
+      ],
     });
     rejects(s, runs, /rollback-identity-change is missing \(release class migration\+identity\)/u);
   });

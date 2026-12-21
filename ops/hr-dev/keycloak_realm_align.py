@@ -2,7 +2,7 @@
 """LAUNCH-003 (Issue #242): aligns the persistent test realm with the sign-in theme and the
 password-reset flow that PRs #246, #248 and #250 shipped.
 
-    keycloak_realm_align.py <admin base url> <secrets dir>
+    keycloak_realm_align.py <admin base url> <secrets dir> [--realm NAME] [--stop-before-bind | --rollback]
 
 Run by keycloak-realm-align.sh on the instance, through the operator site on the instance's
 loopback, never through the public origin. A realm is imported only on Keycloak's first start, so
@@ -28,6 +28,17 @@ template) is left alone and nothing is written.
 It never reads, creates, changes or deletes a user, credential, session or client, and it never
 prints a secret, token or personal value: step names only. If a flow has an unexpected shape it
 stops and changes nothing further, so an operator decides.
+
+Keycloak lists the executions of a flow flattened: a sub-flow's own steps follow its row with a
+greater `level`. Only the rows of level 0 are the flow's own steps; the sub-flow's steps are the
+rows of the next level that follow it. The realm's actively bound reset flow is always the one
+read and verified, whatever its alias (the built-in one, or the copy this script makes).
+
+Options (the deployment passes none; they exist for the isolated-realm rehearsal and the operator):
+  --realm NAME         the realm to align (default divalhr-test)
+  --stop-before-bind   create, align and verify the copy, then stop: nothing is bound or enabled
+  --rollback           bind the realm back to the built-in `reset credentials` flow and turn
+                       password reset off (the theme is left); the aligned copy is kept
 """
 
 import os
@@ -37,8 +48,9 @@ import urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from keycloak_admin_setup import call, fail, read_env, token_for_retrying  # noqa: E402
 
-REALM = "divalhr-test"
+DEFAULT_REALM = "divalhr-test"
 THEME = "divalhr"
+ORIGINAL_FLOW = "reset credentials"
 ALIGNED_FLOW = "divalhr reset credentials"
 FIRST_STEPS = ["reset-credentials-choose-user", "reset-credential-email", "reset-password"]
 GUARD = "conditional-user-configured"
@@ -69,20 +81,45 @@ def set_requirement(realm, token, alias, row, requirement):
         fail(f"setting a requirement in '{alias}' returned {status}")
 
 
+def level_of(row):
+    return row.get("level") or 0
+
+
+def own_rows(rows):
+    """The flow's own steps: level 0 of the flattened list (a sub-flow's steps are deeper)."""
+    return [row for row in rows if level_of(row) == 0]
+
+
+def children_of(rows, sub):
+    """The direct steps of a sub-flow row inside the flattened list of its parent flow."""
+    at = next((i for i, row in enumerate(rows) if row.get("id") == sub.get("id")), None)
+    if at is None:
+        return []
+    found = []
+    for row in rows[at + 1 :]:
+        if level_of(row) <= level_of(sub):
+            break
+        if level_of(row) == level_of(sub) + 1:
+            found.append(row)
+    return found
+
+
 def split(alias, rows):
     """The three fixed steps and the one second-factor sub-flow of a reset flow, or STOP."""
-    steps = [row for row in rows if not row.get("authenticationFlow")]
-    subs = [row for row in rows if row.get("authenticationFlow")]
+    top = own_rows(rows)
+    steps = [row for row in top if not row.get("authenticationFlow")]
+    subs = [row for row in top if row.get("authenticationFlow")]
     if [row.get("providerId") for row in steps] != FIRST_STEPS or len(subs) != 1:
         fail(f"the flow '{alias}' has an unexpected shape; an operator must look")
     return steps, subs[0]
 
 
 def is_aligned(realm, token, alias):
-    steps, sub = split(alias, rows_of(realm, token, alias))
+    rows = rows_of(realm, token, alias)
+    steps, sub = split(alias, rows)
     if any(row.get("requirement") != "REQUIRED" for row in steps) or sub.get("requirement") != "CONDITIONAL":
         return False
-    inner = rows_of(realm, token, sub["displayName"])
+    inner = children_of(rows, sub)
     return [(row.get("providerId"), row.get("requirement")) for row in inner] == [
         (GUARD, "REQUIRED"),
         (OTP_STEP, "REQUIRED"),
@@ -91,14 +128,16 @@ def is_aligned(realm, token, alias):
 
 def check_inner_shape(realm, token, alias):
     """STOP before anything is created when the second-factor sub-flow is not one we know."""
-    _, sub = split(alias, rows_of(realm, token, alias))
-    providers = [row.get("providerId") for row in rows_of(realm, token, sub["displayName"])]
+    rows = rows_of(realm, token, alias)
+    _, sub = split(alias, rows)
+    providers = [row.get("providerId") for row in children_of(rows, sub)]
     if GUARD not in providers or [p for p in providers if p not in (GUARD, OTP_STEP, OLD_STEP)]:
         fail(f"the flow '{sub['displayName']}' has an unexpected shape; an operator must look")
 
 
 def align_copy(realm, token, alias):
-    steps, sub = split(alias, rows_of(realm, token, alias))
+    rows = rows_of(realm, token, alias)
+    steps, sub = split(alias, rows)
     for row in steps:
         if row.get("requirement") != "REQUIRED":
             set_requirement(realm, token, alias, row, "REQUIRED")
@@ -106,7 +145,7 @@ def align_copy(realm, token, alias):
         set_requirement(realm, token, alias, sub, "CONDITIONAL")
         print("reset flow copy: second-factor sub-flow set CONDITIONAL")
     inner_alias = sub["displayName"]
-    inner = rows_of(realm, token, inner_alias)
+    inner = children_of(rows, sub)
     print("reset OTP flow before: " + ", ".join(f"{row.get('providerId')}={row.get('requirement')}" for row in inner))
     providers = [row.get("providerId") for row in inner]
     if GUARD not in providers or [p for p in providers if p not in (GUARD, OTP_STEP, OLD_STEP)]:
@@ -122,7 +161,8 @@ def align_copy(realm, token, alias):
         if status != 201:
             fail(f"adding the code step returned {status}")
         print("code step: added")
-        inner = rows_of(realm, token, inner_alias)
+        rows = rows_of(realm, token, alias)
+        inner = children_of(rows, split(alias, rows)[1])
     else:
         print("code step: present")
     for row in inner:
@@ -161,23 +201,73 @@ def ensure_flow(realm, token, bound):
     return ALIGNED_FLOW
 
 
+def parse_args(argv):
+    """<base> <secrets> [--realm NAME] [--stop-before-bind | --rollback]; STOP on anything else."""
+    positional, realm, stop, rollback = [], DEFAULT_REALM, False, False
+    args = list(argv)
+    while args:
+        arg = args.pop(0)
+        if arg == "--realm" and args:
+            realm = args.pop(0)
+        elif arg == "--stop-before-bind":
+            stop = True
+        elif arg == "--rollback":
+            rollback = True
+        elif arg.startswith("--"):
+            fail(f"unknown option {arg}")
+        else:
+            positional.append(arg)
+    if len(positional) != 2 or (stop and rollback) or not realm:
+        fail(
+            "usage: keycloak_realm_align.py <admin base url> <secrets dir>"
+            " [--realm NAME] [--stop-before-bind | --rollback]"
+        )
+    return positional[0].rstrip("/"), positional[1], realm, stop, rollback
+
+
+def roll_back(realm, token):
+    """Bind the realm back to the built-in flow and turn password reset off, in one write."""
+    status, current, _ = call("GET", realm, token)
+    if status != 200 or not isinstance(current, dict):
+        fail(f"reading the realm returned {status}")
+    wanted = {}
+    if current.get("resetCredentialsFlow") != ORIGINAL_FLOW:
+        wanted["resetCredentialsFlow"] = ORIGINAL_FLOW
+    if current.get("resetPasswordAllowed") is not False:
+        wanted["resetPasswordAllowed"] = False
+    if not wanted:
+        print("rollback: nothing to do")
+        return
+    status, _, _ = call("PUT", realm, token, body=wanted)
+    if status != 204:
+        fail(f"rolling the realm back returned {status}")
+    status, final, _ = call("GET", realm, token)
+    if status != 200 or final.get("resetCredentialsFlow") != ORIGINAL_FLOW or final.get("resetPasswordAllowed") is not False:
+        fail("the realm was not rolled back")
+    print("rollback: reset flow bound to the built-in flow, reset by e-mail off")
+
+
 def main() -> None:
-    if len(sys.argv) != 3:
-        fail("usage: keycloak_realm_align.py <admin base url> <secrets dir>")
-    base = sys.argv[1].rstrip("/")
-    env_file = os.path.join(sys.argv[2], "ops", "kc-admin.env")
+    base, secrets_dir, name, stop_before_bind, rollback = parse_args(sys.argv[1:])
+    env_file = os.path.join(secrets_dir, "ops", "kc-admin.env")
     if not os.path.exists(env_file):
         fail("no kc-admin.env: run keycloak-admin-setup.sh first")
     values = read_env(env_file)
     token = token_for_retrying(base, values.get("KC_ADMIN_USER", ""), values.get("KC_ADMIN_PASSWORD", ""))
     if not token:
         fail("the permanent operator cannot sign in")
-    realm = f"{base}/admin/realms/{REALM}"
+    realm = f"{base}/admin/realms/{name}"
+    if rollback:
+        roll_back(realm, token)
+        return
 
     status, current, _ = call("GET", realm, token)
     if status != 200 or not isinstance(current, dict) or not current.get("resetCredentialsFlow"):
         fail(f"reading the realm returned {status}")
     flow = ensure_flow(realm, token, current["resetCredentialsFlow"])
+    if stop_before_bind:
+        print("stopped before binding: the verified flow is not bound and reset by e-mail is unchanged")
+        return
 
     # One write binds the aligned flow and the two settings that depend on it, so password reset
     # is never allowed while the bound flow lacks the second factor. Only differing fields are sent.
@@ -196,6 +286,7 @@ def main() -> None:
     else:
         print("realm settings: present")
 
+    # The realm's actively bound flow, whatever its alias, is what is verified.
     status, final, _ = call("GET", realm, token)
     if (
         status != 200
