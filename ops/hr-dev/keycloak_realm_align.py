@@ -182,6 +182,8 @@ def ensure_flow(realm, token, bound):
     if is_aligned(realm, token, bound):
         print("reset flow: present")
         return bound
+    if bound == ALIGNED_FLOW:
+        fail(f"'{ALIGNED_FLOW}' is the flow in use and is not as expected; not editing it in place")
     check_inner_shape(realm, token, bound)
     status, flows, _ = call("GET", f"{realm}/authentication/flows", token)
     if status != 200 or not isinstance(flows, list):

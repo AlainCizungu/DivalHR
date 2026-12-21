@@ -1421,6 +1421,24 @@ test('LAUNCH-003: keycloak_realm_align.py verifies the actively bound flow, what
   }
 });
 
+test('R253: a misaligned managed flow that is already bound stops the run and is never edited in place', async () => {
+  const fake = await fakeRealmAdmin({ legacy: false, bound: ALIGNED });
+  try {
+    const inner = fake.state.flows[`${ALIGNED} Reset - Conditional OTP`];
+    inner.rows[1].requirement = 'DISABLED';
+    const flowsBefore = JSON.stringify(fake.state.flows);
+    const realmBefore = JSON.stringify(fake.state.realm);
+    const result = await runAsync('python3', [ALIGN, fake.base, aiSecrets(null)]);
+    assert.notEqual(result.status, 0, 'the run stops');
+    assert.match(result.stdout + result.stderr, /STOP: .*not editing it in place/);
+    assert.deepEqual(writes(fake), [], 'no request that changes anything was sent');
+    assert.equal(JSON.stringify(fake.state.flows), flowsBefore, 'the bound flow is untouched');
+    assert.equal(JSON.stringify(fake.state.realm), realmBefore, 'the realm settings are untouched');
+  } finally {
+    fake.server.close();
+  }
+});
+
 test('LAUNCH-003: keycloak_realm_align.py --stop-before-bind verifies the copy and enables nothing', async () => {
   const fake = await fakeRealmAdmin({ legacy: true });
   try {
