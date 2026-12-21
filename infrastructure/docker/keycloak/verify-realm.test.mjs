@@ -8,6 +8,12 @@ import { collect, evaluate, MARKER_ROLE, modeOf, RULES } from './verify-realm.mj
 const REALM = JSON.parse(
   readFileSync(new URL('./realm-divalhr-dev.json', import.meta.url), 'utf8'),
 );
+/** The hr-dev realm template, with its two deploy-time placeholders filled by harmless values. */
+const HR_DEV_REALM = JSON.parse(
+  readFileSync(new URL('../../hr-dev/keycloak/realm-divalhr-test.json', import.meta.url), 'utf8')
+    .replaceAll('${HR_DEV_ORIGIN}', 'https://hr-dev.invalid')
+    .replaceAll('${DIVALHR_KEYCLOAK_PROVISIONER_SECRET}', 'placeholder'),
+);
 
 /** The admin API's flattened executions of a flow, from the export's nested representation. */
 function flatten(realm, alias, level = 0) {
@@ -150,8 +156,8 @@ function fakeAdminApi(realm, extensions = ['divalhr-provisioning']) {
   return { get, getRoot };
 }
 
-async function statuses(mutate = () => {}, mode = 'final', extensions) {
-  const realm = structuredClone(REALM);
+async function statuses(mutate = () => {}, mode = 'final', extensions, base = REALM) {
+  const realm = structuredClone(base);
   mutate(realm);
   const api = fakeAdminApi(realm, extensions);
   return Object.fromEntries(
@@ -525,5 +531,128 @@ test('results carry rule names and outcomes only', async () => {
   const output = JSON.stringify(evaluate(await collect(api.get, api.getRoot)));
   for (const secret of ['dev-only-', 'totp', 'urn:divalhr', 'HmacSHA1', 'service-account']) {
     assert.equal(output.includes(secret), false, secret);
+  }
+});
+
+/**
+ * hr-dev binds a copy of the built-in reset flow of its own, because Keycloak refuses to change the
+ * steps of a built-in flow. Keycloak names the copy's sub-flow after the copy.
+ */
+const COPY = 'divalhr reset credentials';
+const bindCopy = (realm) => {
+  const original = flow(realm, 'reset credentials');
+  const sub = flow(realm, 'Reset - Conditional OTP');
+  const copiedSub = { ...structuredClone(sub), alias: `${COPY} Reset - Conditional OTP` };
+  const copy = structuredClone(original);
+  copy.alias = COPY;
+  copy.builtIn = false;
+  copy.authenticationExecutions.find((e) => e.flowAlias === 'Reset - Conditional OTP').flowAlias =
+    copiedSub.alias;
+  realm.authenticationFlows.push(copy, copiedSub);
+  realm.resetCredentialsFlow = COPY;
+};
+
+test('the verification reads the reset flow the realm is bound to, including a copy', async () => {
+  assert.equal((await statuses(bindCopy))['password-reset-keeps-second-factor'], 'PASS');
+  // The built-in flow keeps its old shape (as after a migration): the bound copy is what counts.
+  const migrated = (r) => {
+    bindCopy(r);
+    flow(r, 'Reset - Conditional OTP').authenticationExecutions.find(
+      (e) => e.authenticator === 'auth-otp-form',
+    ).authenticator = 'reset-otp';
+  };
+  assert.equal((await statuses(migrated))['password-reset-keeps-second-factor'], 'PASS');
+});
+
+test('a bound reset flow without the second factor fails, whichever flow it is', async () => {
+  const cases = [
+    [
+      'a bound copy whose sub-flow is disabled',
+      (r) => {
+        bindCopy(r);
+        flow(r, COPY).authenticationExecutions.find((e) => e.flowAlias).requirement = 'DISABLED';
+      },
+    ],
+    [
+      'a bound copy that re-enrols the authenticator',
+      (r) => {
+        bindCopy(r);
+        flow(r, `${COPY} Reset - Conditional OTP`).authenticationExecutions.find(
+          (e) => e.authenticator === 'auth-otp-form',
+        ).authenticator = 'reset-otp';
+      },
+    ],
+    [
+      'a bound copy with a missing guard',
+      (r) => {
+        bindCopy(r);
+        const inner = flow(r, `${COPY} Reset - Conditional OTP`).authenticationExecutions;
+        inner.splice(0, 1);
+      },
+    ],
+    [
+      'a bound copy with an extra step',
+      (r) => {
+        bindCopy(r);
+        flow(r, `${COPY} Reset - Conditional OTP`).authenticationExecutions.push({
+          authenticator: 'webauthn-authenticator',
+          authenticatorFlow: false,
+          requirement: 'REQUIRED',
+          priority: 90,
+        });
+      },
+    ],
+    [
+      'a bound flow whose sub-flow row points at an unrelated flow',
+      (r) => {
+        bindCopy(r);
+        flow(r, COPY).authenticationExecutions.find((e) => e.flowAlias).flowAlias =
+          'divalhr browser level 2 otp';
+      },
+    ],
+    [
+      'the legacy built-in flow still bound (a good copy exists but is not bound)',
+      (r) => {
+        bindCopy(r);
+        r.resetCredentialsFlow = 'reset credentials';
+        flow(r, 'Reset - Conditional OTP').authenticationExecutions.find(
+          (e) => e.authenticator === 'auth-otp-form',
+        ).authenticator = 'reset-otp';
+      },
+    ],
+  ];
+  for (const [name, mutate] of cases) {
+    assert.equal((await statuses(mutate))['password-reset-keeps-second-factor'], 'FAIL', name);
+  }
+});
+
+test('the actual hr-dev realm template passes every rule on a fresh import', async () => {
+  const all = await statuses(() => {}, 'final', undefined, HR_DEV_REALM);
+  assert.deepEqual(
+    Object.entries(all).filter(([, status]) => status !== 'PASS'),
+    [],
+  );
+});
+
+test('a missing sign-in or recovery setting in the hr-dev template fails CI, not first on AWS', async () => {
+  const cases = [
+    ['no English sign-in failure text', (r) => delete r.localizationTexts.en.divalhrSignInFailed],
+    ['no French sign-in failure text', (r) => delete r.localizationTexts.fr.divalhrSignInFailed],
+    [
+      'an empty French sign-in failure text',
+      (r) => (r.localizationTexts.fr.divalhrSignInFailed = ' '),
+    ],
+    ['no explicit recovery-link lifetime', (r) => delete r.actionTokenGeneratedByUserLifespan],
+    [
+      'a recovery-link lifetime over 15 minutes',
+      (r) => (r.actionTokenGeneratedByUserLifespan = 3600),
+    ],
+    ['no sign-in theme', (r) => delete r.loginTheme],
+    ['password reset off', (r) => (r.resetPasswordAllowed = false)],
+    ['self-registration on', (r) => (r.registrationAllowed = true)],
+  ];
+  for (const [name, mutate] of cases) {
+    const all = await statuses(mutate, 'final', undefined, HR_DEV_REALM);
+    assert.equal(all['sign-in-theme-and-recovery'], 'FAIL', name);
   }
 });

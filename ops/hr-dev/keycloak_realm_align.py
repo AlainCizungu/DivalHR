@@ -15,7 +15,11 @@ idempotently, on every deployment. The end state is:
    Keycloak's own `reset-otp` step re-enrolled the authenticator and so was a way around the
    second factor;
 2. the login theme is `divalhr` (static files in the Keycloak image, extends keycloak.v2);
-3. password reset is allowed (the reset e-mail goes to the test environment's mail catcher).
+3. password reset is allowed (the reset e-mail goes to the test environment's mail catcher);
+4. a recovery link lives 900 seconds (`actionTokenGeneratedByUserLifespan`);
+5. the realm's French and English texts include the one generic sign-in failure message
+   (`divalhrSignInFailed`) that the theme shows. Each text is added to the locale's existing
+   messages, which are read first and written back unchanged apart from that one key.
 
 Keycloak refuses to add or remove steps in a built-in flow, which is what the imported flows are.
 So when the bound reset flow is not already aligned, the script copies it to a flow of its own
@@ -36,9 +40,11 @@ read and verified, whatever its alias (the built-in one, or the copy this script
 
 Options (the deployment passes none; they exist for the isolated-realm rehearsal and the operator):
   --realm NAME         the realm to align (default divalhr-test)
-  --stop-before-bind   create, align and verify the copy, then stop: nothing is bound or enabled
+  --stop-before-bind   create, align and verify the copy, then stop: nothing is bound or enabled,
+                       and no setting or message is written
   --rollback           bind the realm back to the built-in `reset credentials` flow and turn
-                       password reset off (the theme is left); the aligned copy is kept
+                       password reset off (the theme, the lifetime and the messages are left, they
+                       are inert without the flow); the aligned copy is kept
 """
 
 import os
@@ -57,6 +63,13 @@ GUARD = "conditional-user-configured"
 OTP_STEP = "auth-otp-form"
 OLD_STEP = "reset-otp"
 UPDATED = (200, 202, 204)
+LIFESPAN = 900
+SIGN_IN_FAILED_KEY = "divalhrSignInFailed"
+# The generic failure text of the dev realm and of the hr-dev template (a test keeps them equal).
+SIGN_IN_FAILED = {
+    "en": "Sign-in failed. Check your details and try again.",
+    "fr": "Connexion impossible. Vérifiez vos informations et réessayez.",
+}
 
 
 def quote(alias):
@@ -203,6 +216,26 @@ def ensure_flow(realm, token, bound):
     return ALIGNED_FLOW
 
 
+def ensure_texts(realm, token):
+    """Adds the generic sign-in failure text to each locale without touching its other messages."""
+    for locale, text in SIGN_IN_FAILED.items():
+        status, current, _ = call("GET", f"{realm}/localization/{locale}", token)
+        if status != 200 or not isinstance(current, dict):
+            fail(f"reading the {locale} messages returned {status}")
+        if current.get(SIGN_IN_FAILED_KEY) == text:
+            print(f"sign-in message {locale}: present")
+            continue
+        merged = dict(current)
+        merged[SIGN_IN_FAILED_KEY] = text
+        status, _, _ = call("POST", f"{realm}/localization/{locale}", token, body=merged)
+        if status != 204:
+            fail(f"saving the {locale} messages returned {status}")
+        status, after, _ = call("GET", f"{realm}/localization/{locale}", token)
+        if status != 200 or after != merged:
+            fail(f"the {locale} messages are not exactly the previous ones plus the sign-in message")
+        print(f"sign-in message {locale}: set")
+
+
 def parse_args(argv):
     """<base> <secrets> [--realm NAME] [--stop-before-bind | --rollback]; STOP on anything else."""
     positional, realm, stop, rollback = [], DEFAULT_REALM, False, False
@@ -271,7 +304,10 @@ def main() -> None:
         print("stopped before binding: the verified flow is not bound and reset by e-mail is unchanged")
         return
 
-    # One write binds the aligned flow and the two settings that depend on it, so password reset
+    # The messages are inert text, so they go in before the write that turns password reset on.
+    ensure_texts(realm, token)
+
+    # One write binds the aligned flow and the settings that depend on it, so password reset
     # is never allowed while the bound flow lacks the second factor. Only differing fields are sent.
     wanted = {}
     if current.get("resetCredentialsFlow") != flow:
@@ -280,6 +316,8 @@ def main() -> None:
         wanted["loginTheme"] = THEME
     if current.get("resetPasswordAllowed") is not True:
         wanted["resetPasswordAllowed"] = True
+    if current.get("actionTokenGeneratedByUserLifespan") != LIFESPAN:
+        wanted["actionTokenGeneratedByUserLifespan"] = LIFESPAN
     if wanted:
         status, _, _ = call("PUT", realm, token, body=wanted)
         if status != 204:
@@ -294,9 +332,10 @@ def main() -> None:
         status != 200
         or final.get("loginTheme") != THEME
         or final.get("resetPasswordAllowed") is not True
+        or final.get("actionTokenGeneratedByUserLifespan") != LIFESPAN
         or not is_aligned(realm, token, final.get("resetCredentialsFlow", ""))
     ):
-        fail("the realm does not end with the theme, password reset and the second factor on reset")
+        fail("the realm does not end with the theme, password reset, the recovery-link lifetime and the second factor on reset")
     print("reset second factor: verified")
 
 
