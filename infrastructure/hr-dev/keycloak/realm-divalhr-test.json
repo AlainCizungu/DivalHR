@@ -4,7 +4,8 @@
   "enabled": true,
   "sslRequired": "all",
   "registrationAllowed": false,
-  "resetPasswordAllowed": false,
+  "resetPasswordAllowed": true,
+  "loginTheme": "divalhr",
   "rememberMe": false,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
@@ -489,7 +490,7 @@
     },
     {
       "alias": "Reset - Conditional OTP",
-      "description": "Flow to determine if the OTP should be reset or not. Set to REQUIRED to force.",
+      "description": "DivalHR (LAUNCH-003 gate): after the new password, a user who has an authenticator must enter the current code. Never resets or re-enrols the authenticator.",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": true,
@@ -503,7 +504,7 @@
           "userSetupAllowed": false
         },
         {
-          "authenticator": "reset-otp",
+          "authenticator": "auth-otp-form",
           "authenticatorFlow": false,
           "requirement": "REQUIRED",
           "priority": 20,
