@@ -121,6 +121,18 @@ jobs:
           KEYCLOAK_VERIFY_TRANSPORT: compose
           KEYCLOAK_ADMIN_USER: dev-kc-admin
           KEYCLOAK_ADMIN_PASSWORD: dev-only-keycloak-admin
+      # LAUNCH-003 (R253-2): the upgrade of a legacy hr-dev realm to the aligned one, on this real
+      # Keycloak. The old template is imported as two realms of its own (divalhr-align-rehearsal-*),
+      # aligned, rolled back and compared, and both are deleted; no other realm is touched. The same
+      # script runs in the AWS rehearsal (step realm-align-migration).
+      - name: hr-dev realm alignment upgrade on a real Keycloak (isolated realms)
+        env:
+          HR_DEV_REHEARSAL: '1'
+        run: |
+          secrets="$(mktemp -d)"
+          mkdir "$secrets/ops"
+          printf 'KC_ADMIN_USER=dev-kc-admin\nKC_ADMIN_PASSWORD=dev-only-keycloak-admin\n' > "$secrets/ops/kc-admin.env"
+          python3 ops/hr-dev/realm_align_rehearsal.py http://localhost:8180 "$secrets"
       - run: pnpm --filter @divalhr/web exec playwright install --with-deps chromium
       # DEVX-001A: features in parallel (SSO sessions from one real MFA sign-in per role), then the
       # identity tests alone; both always run and the step fails if either fails.

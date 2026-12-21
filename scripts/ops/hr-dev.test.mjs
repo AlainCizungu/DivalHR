@@ -1150,6 +1150,734 @@ test('R157-1: keycloak_ai_client.py refuses a missing, short or development secr
   }
 });
 
+/**
+ * A fake Keycloak admin API for the realm settings and the reset flows. Like the real one it
+ * lists a flow's executions flattened (a sub-flow's steps follow its row at the next `level`),
+ * refuses to add or remove a step in a built-in flow, and copies a flow with its sub-flow.
+ */
+async function fakeRealmAdmin({ legacy = true, extraStep = false, bound = null } = {}) {
+  let next = 1;
+  const row = (extra) => ({ id: `row-${next++}`, ...extra });
+  const state = {
+    realm: {
+      resetCredentialsFlow: 'reset credentials',
+      loginTheme: legacy ? null : 'divalhr',
+      resetPasswordAllowed: !legacy,
+      smtpServer: { host: 'mailpit' },
+    },
+    flows: {
+      'reset credentials': {
+        builtIn: true,
+        rows: [
+          row({ providerId: 'reset-credentials-choose-user', requirement: 'REQUIRED' }),
+          row({ providerId: 'reset-credential-email', requirement: 'REQUIRED' }),
+          row({ providerId: 'reset-password', requirement: 'REQUIRED' }),
+          row({
+            authenticationFlow: true,
+            displayName: 'Reset - Conditional OTP',
+            requirement: legacy ? 'DISABLED' : 'CONDITIONAL',
+          }),
+        ],
+      },
+      'Reset - Conditional OTP': {
+        builtIn: true,
+        rows: [
+          row({ providerId: 'conditional-user-configured', requirement: 'REQUIRED' }),
+          legacy
+            ? row({ providerId: 'reset-otp', requirement: 'REQUIRED' })
+            : row({ providerId: 'auth-otp-form', requirement: 'REQUIRED' }),
+        ],
+      },
+    },
+    log: [],
+    nestedRowsServed: 0,
+  };
+  if (extraStep)
+    state.flows['Reset - Conditional OTP'].rows.push(
+      row({ providerId: 'webauthn-authenticator', requirement: 'REQUIRED' }),
+    );
+  const copyFlow = (source, name) => {
+    state.flows[name] = {
+      builtIn: false,
+      rows: source.rows.map((r) => {
+        if (!r.authenticationFlow) return { ...r, id: `row-${next++}` };
+        const subName = `${name} ${r.displayName}`;
+        copyFlow(state.flows[r.displayName], subName);
+        return { ...r, id: `row-${next++}`, displayName: subName };
+      }),
+    };
+  };
+  if (bound) {
+    copyFlow(state.flows['reset credentials'], bound);
+    state.realm.resetCredentialsFlow = bound;
+  }
+  // Keycloak's shape: one flat list, each row with its level and index; sub-flow steps follow it.
+  const flatten = (alias, level = 0) =>
+    state.flows[alias].rows.flatMap((r, index) => {
+      const own = { ...r, level, index };
+      if (!r.authenticationFlow) return [own];
+      const inner = flatten(r.displayName, level + 1);
+      state.nestedRowsServed += inner.length;
+      return [own, ...inner];
+    });
+  const find = (id) =>
+    Object.values(state.flows)
+      .flatMap((f) => f.rows)
+      .find((r) => r.id === id);
+  const server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      const json = raw && req.headers['content-type']?.includes('json') ? JSON.parse(raw) : null;
+      state.log.push(`${req.method} ${path}`);
+      const send = (code, body) => {
+        res.writeHead(code, { 'Content-Type': 'application/json' });
+        res.end(body === undefined ? '' : JSON.stringify(body));
+      };
+      const base = '/admin/realms/divalhr-test';
+      let m;
+      if (path === '/realms/master/protocol/openid-connect/token')
+        return send(200, { access_token: 'op-token' });
+      if (path === base && req.method === 'GET') return send(200, state.realm);
+      if (path === base && req.method === 'PUT') {
+        if (json.resetCredentialsFlow && !state.flows[json.resetCredentialsFlow])
+          return send(400, { error: 'no such flow' });
+        Object.assign(state.realm, json);
+        return send(204);
+      }
+      if (path === `${base}/authentication/flows` && req.method === 'GET')
+        return send(
+          200,
+          Object.entries(state.flows).map(([alias, f]) => ({ alias, builtIn: f.builtIn })),
+        );
+      if ((m = path.match(new RegExp(`^${base}/authentication/flows/([^/]+)/copy$`)))) {
+        if (req.method === 'POST' && state.flows[m[1]] && !state.flows[json.newName]) {
+          copyFlow(state.flows[m[1]], json.newName);
+          return send(201);
+        }
+        return send(409, { error: 'conflict' });
+      }
+      if ((m = path.match(new RegExp(`^${base}/authentication/flows/([^/]+)/executions$`)))) {
+        if (!state.flows[m[1]]) return send(404, { error: 'nf' });
+        if (req.method === 'GET') return send(200, flatten(m[1]));
+        if (req.method === 'PUT') {
+          find(json.id).requirement = json.requirement;
+          return send(202);
+        }
+      }
+      if (
+        (m = path.match(new RegExp(`^${base}/authentication/flows/([^/]+)/executions/execution$`)))
+      ) {
+        const flow = state.flows[m[1]];
+        if (req.method === 'POST' && flow) {
+          if (flow.builtIn)
+            return send(400, { errorMessage: 'It is illegal to add execution to a built in flow' });
+          flow.rows.push(row({ providerId: json.provider, requirement: 'DISABLED' }));
+          return send(201);
+        }
+      }
+      if (
+        (m = path.match(new RegExp(`^${base}/authentication/executions/([^/]+)$`))) &&
+        req.method === 'DELETE'
+      ) {
+        const flow = Object.values(state.flows).find((f) => f.rows.some((r) => r.id === m[1]));
+        if (!flow || flow.builtIn)
+          return send(400, {
+            errorMessage: 'It is illegal to remove execution from a built in flow',
+          });
+        flow.rows = flow.rows.filter((r) => r.id !== m[1]);
+        return send(204);
+      }
+      return send(404, { error: 'unexpected' });
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { state, server, base: `http://127.0.0.1:${server.address().port}` };
+}
+
+const MUTATING = /^(POST|PUT|DELETE) \/admin\//;
+const ALIGNED = 'divalhr reset credentials';
+const INNER = `${ALIGNED} Reset - Conditional OTP`;
+const steps = (flow) => flow.rows.map((r) => [r.providerId ?? r.displayName, r.requirement]);
+const ALIGN = join(OPS, 'keycloak_realm_align.py');
+const writes = (fake) => fake.state.log.filter((line) => MUTATING.test(line));
+
+test('LAUNCH-003: keycloak_realm_align.py copies, aligns and binds the reset flow of a legacy realm, then changes nothing', async () => {
+  const fake = await fakeRealmAdmin({ legacy: true });
+  try {
+    const dir = aiSecrets(null);
+    const first = await runAsync('python3', [ALIGN, fake.base, dir]);
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    assert.match(first.stdout, /reset flow copy: created/);
+    assert.match(
+      first.stdout,
+      /reset OTP flow before: conditional-user-configured=REQUIRED, reset-otp=REQUIRED/,
+    );
+    assert.match(first.stdout, /code step: added/);
+    assert.match(first.stdout, /reset-otp step: removed/);
+    assert.match(
+      first.stdout,
+      /realm settings: loginTheme, resetCredentialsFlow, resetPasswordAllowed set/,
+    );
+    assert.match(first.stdout, /reset second factor: verified/);
+    const { state } = fake;
+    assert.ok(state.nestedRowsServed > 0, 'the fake served nested sub-flow rows, as Keycloak does');
+    assert.equal(state.realm.resetCredentialsFlow, ALIGNED);
+    assert.equal(state.realm.loginTheme, 'divalhr');
+    assert.equal(state.realm.resetPasswordAllowed, true);
+    assert.deepEqual(
+      state.realm.smtpServer,
+      { host: 'mailpit' },
+      'nothing else in the realm changed',
+    );
+    assert.deepEqual(steps(state.flows[ALIGNED]), [
+      ['reset-credentials-choose-user', 'REQUIRED'],
+      ['reset-credential-email', 'REQUIRED'],
+      ['reset-password', 'REQUIRED'],
+      [INNER, 'CONDITIONAL'],
+    ]);
+    assert.deepEqual(steps(state.flows[INNER]), [
+      ['conditional-user-configured', 'REQUIRED'],
+      ['auth-otp-form', 'REQUIRED'],
+    ]);
+    assert.deepEqual(
+      steps(state.flows['Reset - Conditional OTP']).map(([name]) => name),
+      ['conditional-user-configured', 'reset-otp'],
+      'the built-in flow is untouched, so binding back to it is the rollback',
+    );
+    const all = writes(fake);
+    assert.equal(
+      all.filter((line) => line === 'PUT /admin/realms/divalhr-test').length,
+      1,
+      'one realm write',
+    );
+    assert.equal(
+      all.lastIndexOf('PUT /admin/realms/divalhr-test'),
+      all.length - 1,
+      'password reset is allowed and bound only after the copied flow is aligned',
+    );
+    assert.ok(
+      state.log.every((line) => !/\/(users|clients|sessions|credentials)\b/.test(line)),
+      'no user, client, session or credential is touched',
+    );
+
+    state.log.length = 0;
+    const second = await runAsync('python3', [ALIGN, fake.base, dir]);
+    assert.equal(second.status, 0, second.stdout + second.stderr);
+    assert.match(second.stdout, /reset flow: present/);
+    assert.match(second.stdout, /realm settings: present/);
+    assert.deepEqual(writes(fake), [], 'an aligned realm is not written again');
+    assert.doesNotMatch(
+      first.stdout + second.stdout + first.stderr + second.stderr,
+      /op-token|op-password/,
+    );
+  } finally {
+    fake.server.close();
+  }
+});
+
+test("LAUNCH-003: keycloak_realm_align.py reads only the flow's own steps from the flattened list", async () => {
+  // The sub-flow's steps (conditional-user-configured, reset-otp) are rows of level 1 in the
+  // parent's response. Counted as the parent's own steps they made every real flow look malformed.
+  const fake = await fakeRealmAdmin({ legacy: false });
+  try {
+    const result = await runAsync('python3', [ALIGN, fake.base, aiSecrets(null)]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.ok(fake.state.nestedRowsServed > 0);
+    assert.deepEqual(writes(fake), []);
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('LAUNCH-003: keycloak_realm_align.py verifies the actively bound flow, whatever its alias', async () => {
+  const fake = await fakeRealmAdmin({ legacy: false, bound: 'custom reset' });
+  try {
+    const result = await runAsync('python3', [ALIGN, fake.base, aiSecrets(null)]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /reset flow: present/);
+    assert.deepEqual(writes(fake), [], 'the aligned custom flow is left alone');
+    assert.equal(fake.state.realm.resetCredentialsFlow, 'custom reset');
+    // The same custom flow, misaligned by an operator, is preserved as it is; a verified copy is bound.
+    const inner = fake.state.flows['custom reset Reset - Conditional OTP'];
+    inner.rows[1].requirement = 'DISABLED';
+    fake.state.log.length = 0;
+    const repaired = await runAsync('python3', [ALIGN, fake.base, aiSecrets(null)]);
+    assert.equal(repaired.status, 0, repaired.stdout + repaired.stderr);
+    assert.equal(inner.rows[1].requirement, 'DISABLED', 'the bound custom flow is not edited');
+    assert.equal(
+      fake.state.realm.resetCredentialsFlow,
+      ALIGNED,
+      'a verified copy is bound instead',
+    );
+    const copied = fake.state.flows[ALIGNED].rows.find((r) => r.authenticationFlow).displayName;
+    assert.deepEqual(steps(fake.state.flows[copied]), [
+      ['conditional-user-configured', 'REQUIRED'],
+      ['auth-otp-form', 'REQUIRED'],
+    ]);
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('R253: a misaligned managed flow that is already bound stops the run and is never edited in place', async () => {
+  const fake = await fakeRealmAdmin({ legacy: false, bound: ALIGNED });
+  try {
+    const inner = fake.state.flows[`${ALIGNED} Reset - Conditional OTP`];
+    inner.rows[1].requirement = 'DISABLED';
+    const flowsBefore = JSON.stringify(fake.state.flows);
+    const realmBefore = JSON.stringify(fake.state.realm);
+    const result = await runAsync('python3', [ALIGN, fake.base, aiSecrets(null)]);
+    assert.notEqual(result.status, 0, 'the run stops');
+    assert.match(result.stdout + result.stderr, /STOP: .*not editing it in place/);
+    assert.deepEqual(writes(fake), [], 'no request that changes anything was sent');
+    assert.equal(JSON.stringify(fake.state.flows), flowsBefore, 'the bound flow is untouched');
+    assert.equal(JSON.stringify(fake.state.realm), realmBefore, 'the realm settings are untouched');
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('LAUNCH-003: keycloak_realm_align.py --stop-before-bind verifies the copy and enables nothing', async () => {
+  const fake = await fakeRealmAdmin({ legacy: true });
+  try {
+    const result = await runAsync('python3', [
+      ALIGN,
+      fake.base,
+      aiSecrets(null),
+      '--stop-before-bind',
+    ]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /stopped before binding/);
+    assert.deepEqual(steps(fake.state.flows[INNER]), [
+      ['conditional-user-configured', 'REQUIRED'],
+      ['auth-otp-form', 'REQUIRED'],
+    ]);
+    assert.equal(fake.state.realm.resetCredentialsFlow, 'reset credentials');
+    assert.equal(fake.state.realm.resetPasswordAllowed, false);
+    assert.equal(fake.state.realm.loginTheme, null);
+    assert.equal(
+      writes(fake).filter((line) => line === 'PUT /admin/realms/divalhr-test').length,
+      0,
+    );
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('LAUNCH-003: keycloak_realm_align.py --rollback restores the previous safe binding and can be undone by aligning again', async () => {
+  const fake = await fakeRealmAdmin({ legacy: true });
+  try {
+    const dir = aiSecrets(null);
+    assert.equal((await runAsync('python3', [ALIGN, fake.base, dir])).status, 0);
+    const back = await runAsync('python3', [ALIGN, fake.base, dir, '--rollback']);
+    assert.equal(back.status, 0, back.stdout + back.stderr);
+    assert.match(
+      back.stdout,
+      /rollback: reset flow bound to the built-in flow, reset by e-mail off/,
+    );
+    assert.equal(fake.state.realm.resetCredentialsFlow, 'reset credentials');
+    assert.equal(
+      fake.state.realm.resetPasswordAllowed,
+      false,
+      'the legacy flow is never bound with reset on',
+    );
+    assert.ok(fake.state.flows[ALIGNED], 'the aligned copy is kept');
+    fake.state.log.length = 0;
+    const again = await runAsync('python3', [ALIGN, fake.base, dir, '--rollback']);
+    assert.match(again.stdout, /rollback: nothing to do/);
+    assert.deepEqual(writes(fake), []);
+    const forward = await runAsync('python3', [ALIGN, fake.base, dir]);
+    assert.equal(forward.status, 0, forward.stdout + forward.stderr);
+    assert.match(forward.stdout, /reset flow copy: present/);
+    assert.equal(fake.state.realm.resetCredentialsFlow, ALIGNED);
+    assert.equal(fake.state.realm.resetPasswordAllowed, true);
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('LAUNCH-003: keycloak_realm_align.py resumes from an existing copy without making another', async () => {
+  const fake = await fakeRealmAdmin({ legacy: true });
+  try {
+    const dir = aiSecrets(null);
+    assert.equal((await runAsync('python3', [ALIGN, fake.base, dir])).status, 0);
+    Object.assign(fake.state.realm, {
+      resetCredentialsFlow: 'reset credentials',
+      loginTheme: null,
+      resetPasswordAllowed: false,
+    });
+    fake.state.log.length = 0;
+    const again = await runAsync('python3', [ALIGN, fake.base, dir]);
+    assert.equal(again.status, 0, again.stdout + again.stderr);
+    assert.match(again.stdout, /reset flow copy: present/);
+    assert.equal(fake.state.log.filter((line) => /\/copy$/.test(line)).length, 0);
+    assert.equal(fake.state.realm.resetCredentialsFlow, ALIGNED);
+    assert.equal(fake.state.realm.resetPasswordAllowed, true);
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('LAUNCH-003: keycloak_realm_align.py leaves a realm imported from the current template alone', async () => {
+  const fake = await fakeRealmAdmin({ legacy: false });
+  try {
+    const result = await runAsync('python3', [ALIGN, fake.base, aiSecrets(null)]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /reset flow: present/);
+    assert.match(result.stdout, /realm settings: present/);
+    assert.deepEqual(writes(fake), []);
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('LAUNCH-003: keycloak_realm_align.py stops on an unexpected flow shape and writes nothing', async () => {
+  const fake = await fakeRealmAdmin({ legacy: true, extraStep: true });
+  try {
+    const result = await runAsync('python3', [ALIGN, fake.base, aiSecrets(null)]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /^STOP: .*unexpected shape/m);
+    assert.equal(fake.state.realm.resetPasswordAllowed, false, 'password reset stays off');
+    assert.equal(fake.state.realm.resetCredentialsFlow, 'reset credentials');
+    assert.equal(fake.state.realm.loginTheme, null);
+    assert.deepEqual(writes(fake), [], 'nothing at all was written');
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('LAUNCH-003: keycloak_realm_align.py refuses unknown or conflicting options before any request', async () => {
+  const fake = await fakeRealmAdmin({ legacy: true });
+  try {
+    const dir = aiSecrets(null);
+    for (const extra of [['--bogus'], ['--rollback', '--stop-before-bind'], ['--realm']]) {
+      const result = await runAsync('python3', [ALIGN, fake.base, dir, ...extra]);
+      assert.notEqual(result.status, 0, extra.join(' '));
+      assert.match(result.stderr, /^STOP: /m);
+    }
+    assert.deepEqual(fake.state.log, [], 'nothing was sent to Keycloak');
+  } finally {
+    fake.server.close();
+  }
+});
+
+/**
+ * A multi-realm fake of Keycloak for the isolated migration rehearsal: realms are imported from
+ * JSON with their flows exactly as flagged (built-in), users carry credentials, and the flow API
+ * behaves as in `fakeRealmAdmin` (flattened levels, no edits to built-in flows, flow copies).
+ */
+async function fakeKeycloakRealms({ corrupt = false } = {}) {
+  let next = 1;
+  const nid = (prefix) => `${prefix}-${next++}`;
+  const state = { realms: {}, log: [] };
+  const usedGroupIds = new Set([
+    '6d0e7f3a-5b1c-4e2a-9f10-0000000000e1',
+    '6d0e7f3a-5b1c-4e2a-9f10-0000000000e2',
+  ]);
+  const importRealm = (rep) => {
+    // Real Keycloak: group ids are unique across all realms, so an import that carries an id the
+    // stack already holds is a 409 (what failed the first CI run of the rehearsal).
+    for (const group of rep.groups ?? []) {
+      if (group.id && usedGroupIds.has(group.id)) return 'conflict';
+    }
+    const flows = {};
+    for (const flow of rep.authenticationFlows ?? []) {
+      flows[flow.alias] = {
+        builtIn: Boolean(flow.builtIn),
+        rows: (flow.authenticationExecutions ?? []).map((e) => ({
+          id: nid('row'),
+          ...(e.flowAlias
+            ? { authenticationFlow: true, displayName: e.flowAlias }
+            : { providerId: e.authenticator }),
+          requirement: e.requirement,
+        })),
+      };
+    }
+    const { authenticationFlows, clients, users, ...settings } = rep;
+    // Keycloak binds the built-in reset flow on import when the file names none.
+    settings.resetCredentialsFlow ??= 'reset credentials';
+    state.realms[rep.realm] = { settings, flows, users: [] };
+  };
+  const copyFlow = (realm, source, name) => {
+    realm.flows[name] = {
+      builtIn: false,
+      rows: source.rows.map((r) => {
+        if (!r.authenticationFlow) return { ...r, id: nid('row') };
+        const subName = `${name} ${r.displayName}`;
+        copyFlow(realm, realm.flows[r.displayName], subName);
+        return { ...r, id: nid('row'), displayName: subName };
+      }),
+    };
+  };
+  const flatten = (realm, alias, level = 0) =>
+    realm.flows[alias].rows.flatMap((r, index) => {
+      const own = { ...r, level, index };
+      return r.authenticationFlow ? [own, ...flatten(realm, r.displayName, level + 1)] : [own];
+    });
+  const server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      const url = new URL(req.url, 'http://x');
+      const path = decodeURIComponent(url.pathname);
+      const json = raw && req.headers['content-type']?.includes('json') ? JSON.parse(raw) : null;
+      state.log.push(`${req.method} ${path}`);
+      const send = (code, body) => {
+        res.writeHead(code, { 'Content-Type': 'application/json' });
+        res.end(body === undefined ? '' : JSON.stringify(body));
+      };
+      if (path === '/realms/master/protocol/openid-connect/token')
+        return send(200, { access_token: 'op-token' });
+      if (path === '/admin/realms' && req.method === 'POST') {
+        if (state.realms[json.realm]) return send(409, { error: 'exists' });
+        if (importRealm(json) === 'conflict') return send(409, { error: 'group id exists' });
+        return send(201);
+      }
+      let m = path.match(/^\/admin\/realms\/([^/]+)(\/.*)?$/);
+      if (!m) return send(404, { error: 'unexpected' });
+      const realm = state.realms[m[1]];
+      const rest = m[2] ?? '';
+      if (rest === '' && req.method === 'DELETE') {
+        if (!realm) return send(404, { error: 'nf' });
+        delete state.realms[m[1]];
+        return send(204);
+      }
+      if (!realm) return send(404, { error: 'nf' });
+      if (rest === '' && req.method === 'GET') return send(200, { ...realm.settings, realm: m[1] });
+      if (rest === '' && req.method === 'PUT') {
+        if (json.resetCredentialsFlow && !realm.flows[json.resetCredentialsFlow])
+          return send(400, { error: 'no such flow' });
+        Object.assign(realm.settings, json);
+        if (corrupt) realm.users.forEach((u) => (u.credentials[0].createdDate += 1));
+        return send(204);
+      }
+      if (rest === '/users' && req.method === 'POST') {
+        const id = nid('user');
+        realm.users.push({
+          id,
+          username: json.username,
+          enabled: json.enabled,
+          emailVerified: json.emailVerified,
+          createdTimestamp: next * 1000,
+          credentials: (json.credentials ?? []).map((c) => ({
+            id: nid('cred'),
+            type: c.type,
+            createdDate: next * 1000,
+            userLabel: c.userLabel,
+          })),
+        });
+        return send(201);
+      }
+      if (rest === '/users' && req.method === 'GET')
+        return send(
+          200,
+          realm.users.map(({ credentials, ...user }) => user),
+        );
+      if ((m = rest.match(/^\/users\/([^/]+)\/credentials$/)))
+        return send(200, realm.users.find((u) => u.id === m[1]).credentials);
+      if (rest === '/authentication/flows' && req.method === 'GET')
+        return send(
+          200,
+          // Real Keycloak lists top-level flows only: a sub-flow shows up as a row of its parent.
+          Object.entries(realm.flows)
+            .filter(
+              ([alias]) =>
+                !Object.values(realm.flows).some((f) =>
+                  f.rows.some((r) => r.authenticationFlow && r.displayName === alias),
+                ),
+            )
+            .map(([alias, f]) => ({ alias, builtIn: f.builtIn })),
+        );
+      if ((m = rest.match(/^\/authentication\/flows\/([^/]+)\/copy$/)) && req.method === 'POST') {
+        if (!realm.flows[m[1]] || realm.flows[json.newName])
+          return send(409, { error: 'conflict' });
+        copyFlow(realm, realm.flows[m[1]], json.newName);
+        return send(201);
+      }
+      if ((m = rest.match(/^\/authentication\/flows\/([^/]+)\/executions$/))) {
+        if (!realm.flows[m[1]]) return send(404, { error: 'nf' });
+        if (req.method === 'GET') return send(200, flatten(realm, m[1]));
+        if (req.method === 'PUT') {
+          Object.values(realm.flows)
+            .flatMap((f) => f.rows)
+            .find((r) => r.id === json.id).requirement = json.requirement;
+          return send(202);
+        }
+      }
+      if (
+        (m = rest.match(/^\/authentication\/flows\/([^/]+)\/executions\/execution$/)) &&
+        req.method === 'POST'
+      ) {
+        const flow = realm.flows[m[1]];
+        if (!flow || flow.builtIn)
+          return send(400, { errorMessage: 'It is illegal to add execution to a built in flow' });
+        flow.rows.push({ id: nid('row'), providerId: json.provider, requirement: 'DISABLED' });
+        return send(201);
+      }
+      if ((m = rest.match(/^\/authentication\/executions\/([^/]+)$/)) && req.method === 'DELETE') {
+        const flow = Object.values(realm.flows).find((f) => f.rows.some((r) => r.id === m[1]));
+        if (!flow || flow.builtIn)
+          return send(400, {
+            errorMessage: 'It is illegal to remove execution from a built in flow',
+          });
+        flow.rows = flow.rows.filter((r) => r.id !== m[1]);
+        return send(204);
+      }
+      return send(404, { error: 'unexpected' });
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { state, server, base: `http://127.0.0.1:${server.address().port}` };
+}
+
+const REHEARSAL = join(OPS, 'realm_align_rehearsal.py');
+const rehearse = (fake, env = { HR_DEV_REHEARSAL: '1' }) =>
+  new Promise((resolve) => {
+    const child = spawn('python3', [REHEARSAL, fake.base, aiSecrets(null)], {
+      env: { ...process.env, HR_DEV_REHEARSAL: '', ...env },
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    child.on('close', (status) => resolve({ status, stdout, stderr }));
+  });
+
+test('R253-2: the migration rehearsal proves the legacy-to-aligned upgrade and cleans up its own realms', async () => {
+  const fake = await fakeKeycloakRealms();
+  try {
+    const result = await rehearse(fake);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.doesNotMatch(result.stdout, /^FAIL/m);
+    for (const proof of [
+      /PASS the copied flow is verified aligned while still unbound/,
+      /PASS before binding: bound flow, password reset and theme are exactly as they were/,
+      /PASS every user, credential and authenticator is unchanged/,
+      /PASS the original flows are preserved row for row/,
+      /PASS a second run changes nothing/,
+      /PASS rollback: the previous safe binding is back and password reset is off/,
+      /PASS aligning again after a rollback reuses the copy/,
+      /PASS after the failure nothing changed/,
+      /^PASS realm alignment migration$/m,
+    ])
+      assert.match(result.stdout, proof);
+    assert.deepEqual(
+      Object.keys(fake.state.realms),
+      [],
+      'the rehearsal realms are deleted afterwards',
+    );
+    assert.ok(
+      fake.state.log.every((line) => !/\/divalhr-test(\/|$)/.test(line)),
+      'no realm other than its own two is touched',
+    );
+    assert.doesNotMatch(result.stdout + result.stderr, /op-token|op-password/);
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('R253-2: the migration rehearsal fails when users or authenticators change during the upgrade', async () => {
+  const fake = await fakeKeycloakRealms({ corrupt: true });
+  try {
+    const result = await rehearse(fake);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /^FAIL .*unchanged/m);
+    assert.deepEqual(Object.keys(fake.state.realms), [], 'it still cleans up');
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('R253-2: the migration rehearsal never runs outside a rehearsal or against a remote Keycloak', async () => {
+  const fake = await fakeKeycloakRealms();
+  try {
+    const noFlag = await rehearse(fake, {});
+    assert.notEqual(noFlag.status, 0);
+    assert.match(noFlag.stderr, /^STOP: .*HR_DEV_REHEARSAL=1/m);
+    const remote = await rehearse({ base: 'http://hr-dev.dival.ai:18180' });
+    assert.notEqual(remote.status, 0);
+    assert.match(remote.stderr, /^STOP: .*loopback/m);
+    assert.deepEqual(fake.state.log, [], 'nothing was sent');
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('R253-2: the legacy realm fixture is the previous template: the current one differs in exactly the aligned settings', () => {
+  const legacy = JSON.parse(read('ops/hr-dev/rehearsal/realm-divalhr-test-legacy.json'));
+  const current = JSON.parse(JSON.stringify(realm));
+  current.resetPasswordAllowed = false;
+  delete current.loginTheme;
+  for (const flow of current.authenticationFlows) {
+    if (flow.alias !== 'Reset - Conditional OTP') continue;
+    flow.description =
+      'Flow to determine if the OTP should be reset or not. Set to REQUIRED to force.';
+    for (const e of flow.authenticationExecutions)
+      if (e.authenticator === 'auth-otp-form') e.authenticator = 'reset-otp';
+  }
+  assert.deepEqual(current, legacy);
+  assert.equal(legacy.resetPasswordAllowed, false);
+  assert.ok(JSON.stringify(legacy).includes('"reset-otp"'));
+});
+
+test('LAUNCH-003: the hr-dev template and the deployment carry the theme and the reset second factor', () => {
+  assert.equal(realm.loginTheme, 'divalhr');
+  assert.equal(realm.resetPasswordAllowed, true);
+  const steps = (document, alias) =>
+    document.authenticationFlows
+      .find((flow) => flow.alias === alias)
+      .authenticationExecutions.map((e) => [
+        e.authenticator ?? e.flowAlias,
+        e.requirement,
+        e.priority,
+      ]);
+  const dev = JSON.parse(read('infrastructure/docker/keycloak/realm-divalhr-dev.json'));
+  for (const alias of ['Reset - Conditional OTP', 'reset credentials']) {
+    assert.deepEqual(
+      steps(realm, alias),
+      steps(dev, alias),
+      `${alias} is the same as the development realm`,
+    );
+  }
+  assert.ok(!JSON.stringify(realm).includes('"reset-otp"'), 'the re-enrolling step is gone');
+  const remote = source('remote-deploy.sh');
+  const order = ['keycloak-admin-setup.sh', 'keycloak-realm-align.sh', 'http-checks.sh'].map(
+    (name) => remote.indexOf(name, remote.indexOf('hr_compose "$SHA" up')),
+  );
+  assert.ok(order.every((at) => at > 0));
+  assert.deepEqual(
+    [...order].sort((a, b) => a - b),
+    order,
+    'aligned after the operator exists, before the checks',
+  );
+  // R253-2: the upgrade is rehearsed in isolated realms of the rehearsal, never on a live realm.
+  const rehearsal = source('rehearse.sh');
+  assert.ok(
+    rehearsal.indexOf('step realm-verify-final') < rehearsal.indexOf('step realm-align-migration'),
+    'the migration rehearsal follows the realm verification',
+  );
+  const wrapper = source('realm-align-rehearsal.sh');
+  assert.match(wrapper, /hr_require_root/);
+  assert.match(wrapper, /HR_DEV_REHEARSAL:-\}" = "1" \] \|\| hr_die/);
+  assert.match(wrapper, /divalhr_lock "/);
+  const helper = source('realm_align_rehearsal.py').replace(/"""[\s\S]*?"""/u, '');
+  assert.doesNotMatch(helper, /["']divalhr-test["']/, 'the live realm is never a target');
+  assert.match(helper, /divalhr-align-rehearsal-ok/);
+  assert.match(source('keycloak-realm-align.sh'), /"\$@"/, 'the operator can pass --rollback');
+  assert.match(source('keycloak-realm-align.sh'), /divalhr_lock "/);
+  assert.match(source('keycloak-realm-align.sh'), /hr_require_root/);
+  const python = source('keycloak_realm_align.py');
+  assert.doesNotMatch(
+    python.replace(/"""[\s\S]*?"""/u, ''),
+    /\/users|\/clients|\/sessions|credentials\//,
+  );
+  for (const line of python.split('\n').filter((l) => l.includes('print('))) {
+    assert.doesNotMatch(line, /secret\b|\{token|token\)|password/i, line);
+  }
+});
+
 test('MVP-095A: the payment destination key is a protected file and existing environments gain it', () => {
   const live = compose
     .split('\n')

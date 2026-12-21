@@ -21,6 +21,8 @@
 #   first deployment (remote-deploy --first-run) with HTTP and back-channel checks
 #   browser acceptance suite (apps/web/e2e/hr-dev) against the rehearsal
 #   realm verification in final mode (privileged MFA, narrow provisioning)
+#   realm alignment migration (LAUNCH-003, R253-2): the legacy realm of the previous release is
+#   imported as a separate, isolated realm here and upgraded; never the rehearsal's own realm
 #   nightly backup; host-lock concurrency (A65-5); watchdog failure injection (A65-3)
 #   isolated restore drill with the browser suite on the restored stack (A65-6)
 #   timer installation failures (R66-4): on a first deployment nothing is recorded as current;
@@ -168,6 +170,12 @@ realm_verify() {
       node "$REPO/infrastructure/docker/keycloak/verify-realm.mjs" --mode=final )
 }
 step realm-verify-final realm_verify
+
+# --- realm alignment: the upgrade of a legacy realm, on this throw-away Keycloak (R253-2) ---------
+# The persistent hr-dev realm is never touched by an experiment. The old template is imported here
+# as two realms of the rehearsal's own, upgraded, rolled back and compared; both are deleted again.
+realm_align_migration() { "$HR_DEV_OPS/realm-align-rehearsal.sh"; }
+step realm-align-migration realm_align_migration
 
 # --- 3. backup ---------------------------------------------------------------------------------
 if step backup "$HR_DEV_OPS/backup.sh" --reason nightly; then

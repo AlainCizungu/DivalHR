@@ -149,6 +149,7 @@ hr_log "starting $SHA"
 if hr_compose "$SHA" up -d --wait --wait-timeout 600 --remove-orphans \
   && "$REL/ops/hr-dev/keycloak-admin-setup.sh" \
   && "$REL/ops/hr-dev/keycloak-ai-client.sh" \
+  && "$REL/ops/hr-dev/keycloak-realm-align.sh" \
   && "$REL/ops/hr-dev/http-checks.sh" \
   && "$REL/ops/hr-dev/backchannel-check.sh" "$SHA" \
   && "$REL/ops/hr-dev/ai-capability-check.sh" "$SHA" \
