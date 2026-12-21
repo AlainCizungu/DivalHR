@@ -80,16 +80,48 @@ const EXPECTED_FLOW = [
   [2, 'REQUIRED', 'allow-access-authenticator'],
 ];
 
-/** The reset-credentials flow: a password reset by e-mail must still demand the current code. */
+/**
+ * The reset-credentials flow the realm is actually bound to: a password reset by e-mail must still
+ * demand the current code. The built-in flow is the default; hr-dev binds a copy of it of its own
+ * (`divalhr reset credentials`), because Keycloak refuses to change the steps of a built-in flow.
+ * Whatever its alias, the bound flow must have exactly these steps; the only thing allowed to differ
+ * is the name of the sub-flow row, which a copy prefixes with the copy's own name.
+ */
 export const RESET_FLOW = 'reset credentials';
+const RESET_SUB_FLOW = 'Reset - Conditional OTP';
 const EXPECTED_RESET_FLOW = [
   [0, 'REQUIRED', 'reset-credentials-choose-user'],
   [0, 'REQUIRED', 'reset-credential-email'],
   [0, 'REQUIRED', 'reset-password'],
-  [0, 'CONDITIONAL', 'flow:Reset - Conditional OTP'],
+  [0, 'CONDITIONAL', 'flow:*'],
   [1, 'REQUIRED', 'conditional-user-configured'],
   [1, 'REQUIRED', 'auth-otp-form'],
 ];
+
+/** The alias of the realm's bound reset flow (the built-in one when the realm names none). */
+export function boundResetFlow(realm) {
+  return typeof realm?.resetCredentialsFlow === 'string' && realm.resetCredentialsFlow !== ''
+    ? realm.resetCredentialsFlow
+    : RESET_FLOW;
+}
+
+/**
+ * Is `rows` (the flattened executions of the bound flow `alias`) exactly the expected steps? The
+ * built-in flow's sub-flow is "Reset - Conditional OTP"; a copy's is named after the copy and ends
+ * with that name, so a row that points at some unrelated flow fails.
+ */
+export function isExpectedResetFlow(rows, alias) {
+  const shape = rows.map((e) => [
+    e.level,
+    e.requirement,
+    e.authenticationFlow ? 'flow:*' : e.providerId,
+  ]);
+  if (JSON.stringify(shape) !== JSON.stringify(EXPECTED_RESET_FLOW)) return false;
+  const sub = rows.find((e) => e.authenticationFlow);
+  return alias === RESET_FLOW
+    ? sub.displayName === RESET_SUB_FLOW
+    : typeof sub.displayName === 'string' && sub.displayName.endsWith(RESET_SUB_FLOW);
+}
 
 /**
  * Reads everything the rules need. `get(path)` returns parsed JSON for an admin-API path relative
@@ -98,8 +130,9 @@ const EXPECTED_RESET_FLOW = [
 export async function collect(get, getRoot) {
   const realm = await get('');
   const executions = await get(`/authentication/flows/${encodeURIComponent(FLOWS.top)}/executions`);
+  const resetFlow = boundResetFlow(realm);
   const resetExecutions = await get(
-    `/authentication/flows/${encodeURIComponent(RESET_FLOW)}/executions`,
+    `/authentication/flows/${encodeURIComponent(resetFlow)}/executions`,
   );
   const configs = {};
   for (const execution of executions) {
@@ -194,6 +227,7 @@ export async function collect(get, getRoot) {
   return {
     realm,
     executions,
+    resetFlow,
     resetExecutions,
     configs,
     provisioning: {
@@ -277,14 +311,7 @@ export const RULES = [
     // LAUNCH-003 launch gate: a mailbox alone must not open a session for a user with an
     // authenticator, and must not be able to replace it (no `reset-otp`).
     'password-reset-keeps-second-factor',
-    (s) =>
-      JSON.stringify(
-        s.resetExecutions.map((e) => [
-          e.level,
-          e.requirement,
-          e.authenticationFlow ? `flow:${e.displayName}` : e.providerId,
-        ]),
-      ) === JSON.stringify(EXPECTED_RESET_FLOW),
+    (s) => isExpectedResetFlow(s.resetExecutions, s.resetFlow),
   ],
   [
     'loa-levels',

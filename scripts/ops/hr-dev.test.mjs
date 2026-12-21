@@ -1163,7 +1163,25 @@ async function fakeRealmAdmin({ legacy = true, extraStep = false, bound = null }
       resetCredentialsFlow: 'reset credentials',
       loginTheme: legacy ? null : 'divalhr',
       resetPasswordAllowed: !legacy,
+      actionTokenGeneratedByUserLifespan: legacy ? 300 : 900,
       smtpServer: { host: 'mailpit' },
+    },
+    // The realm's own messages: an unrelated one each, which the alignment must keep.
+    localization: {
+      en: {
+        divalhrMfaEnrollmentRequired: 'mfa-en',
+        ...(legacy
+          ? {}
+          : { divalhrSignInFailed: 'Sign-in failed. Check your details and try again.' }),
+      },
+      fr: {
+        divalhrMfaEnrollmentRequired: 'mfa-fr',
+        ...(legacy
+          ? {}
+          : {
+              divalhrSignInFailed: 'Connexion impossible. Vérifiez vos informations et réessayez.',
+            }),
+      },
     },
     flows: {
       'reset credentials': {
@@ -1251,6 +1269,14 @@ async function fakeRealmAdmin({ legacy = true, extraStep = false, bound = null }
           200,
           Object.entries(state.flows).map(([alias, f]) => ({ alias, builtIn: f.builtIn })),
         );
+      if ((m = path.match(new RegExp(`^${base}/localization/(en|fr)$`)))) {
+        if (req.method === 'GET') return send(200, state.localization[m[1]]);
+        if (req.method === 'POST') {
+          if (state.refuseMessages) return send(500, { error: 'refused' });
+          state.localization[m[1]] = { ...json };
+          return send(204);
+        }
+      }
       if ((m = path.match(new RegExp(`^${base}/authentication/flows/([^/]+)/copy$`)))) {
         if (req.method === 'POST' && state.flows[m[1]] && !state.flows[json.newName]) {
           copyFlow(state.flows[m[1]], json.newName);
@@ -1318,10 +1344,23 @@ test('LAUNCH-003: keycloak_realm_align.py copies, aligns and binds the reset flo
     assert.match(first.stdout, /reset-otp step: removed/);
     assert.match(
       first.stdout,
-      /realm settings: loginTheme, resetCredentialsFlow, resetPasswordAllowed set/,
+      /realm settings: actionTokenGeneratedByUserLifespan, loginTheme, resetCredentialsFlow, resetPasswordAllowed set/,
     );
+    assert.match(first.stdout, /sign-in message en: set/);
+    assert.match(first.stdout, /sign-in message fr: set/);
     assert.match(first.stdout, /reset second factor: verified/);
     const { state } = fake;
+    assert.equal(state.realm.actionTokenGeneratedByUserLifespan, 900);
+    assert.deepEqual(state.localization, {
+      en: {
+        divalhrMfaEnrollmentRequired: 'mfa-en',
+        divalhrSignInFailed: 'Sign-in failed. Check your details and try again.',
+      },
+      fr: {
+        divalhrMfaEnrollmentRequired: 'mfa-fr',
+        divalhrSignInFailed: 'Connexion impossible. Vérifiez vos informations et réessayez.',
+      },
+    });
     assert.ok(state.nestedRowsServed > 0, 'the fake served nested sub-flow rows, as Keycloak does');
     assert.equal(state.realm.resetCredentialsFlow, ALIGNED);
     assert.equal(state.realm.loginTheme, 'divalhr');
@@ -1437,6 +1476,82 @@ test('R253: a misaligned managed flow that is already bound stops the run and is
   } finally {
     fake.server.close();
   }
+});
+
+test('R253 follow-up: the sign-in messages and the recovery-link lifetime are applied once and keep every other message', async () => {
+  const fake = await fakeRealmAdmin({ legacy: true });
+  try {
+    fake.state.localization.en.anotherOperatorMessage = 'kept-en';
+    fake.state.localization.fr.anotherOperatorMessage = 'kept-fr';
+    fake.state.realm.actionTokenGeneratedByUserLifespan = 3600;
+    const dir = aiSecrets(null);
+    const first = await runAsync('python3', [ALIGN, fake.base, dir]);
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    assert.equal(fake.state.realm.actionTokenGeneratedByUserLifespan, 900);
+    assert.equal(fake.state.localization.en.anotherOperatorMessage, 'kept-en');
+    assert.equal(fake.state.localization.fr.anotherOperatorMessage, 'kept-fr');
+    assert.equal(fake.state.localization.en.divalhrMfaEnrollmentRequired, 'mfa-en');
+    assert.equal(
+      fake.state.localization.fr.divalhrSignInFailed,
+      'Connexion impossible. Vérifiez vos informations et réessayez.',
+    );
+    // A second run finds everything in place and writes nothing, to the realm or to the messages.
+    fake.state.log.length = 0;
+    const second = await runAsync('python3', [ALIGN, fake.base, dir]);
+    assert.equal(second.status, 0, second.stdout + second.stderr);
+    assert.match(second.stdout, /sign-in message en: present/);
+    assert.match(second.stdout, /sign-in message fr: present/);
+    assert.deepEqual(writes(fake), []);
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('R253 follow-up: a message that differs is corrected, and a failed write stops the run before password reset is enabled', async () => {
+  const fake = await fakeRealmAdmin({ legacy: true });
+  try {
+    fake.state.localization.en.divalhrSignInFailed = 'something else';
+    const dir = aiSecrets(null);
+    const ok = await runAsync('python3', [ALIGN, fake.base, dir]);
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+    assert.equal(
+      fake.state.localization.en.divalhrSignInFailed,
+      'Sign-in failed. Check your details and try again.',
+    );
+  } finally {
+    fake.server.close();
+  }
+  const broken = await fakeRealmAdmin({ legacy: true });
+  try {
+    broken.state.refuseMessages = true;
+    const result = await runAsync('python3', [ALIGN, broken.base, aiSecrets(null)]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stdout + result.stderr, /STOP: saving the en messages returned/);
+    assert.equal(broken.state.realm.resetPasswordAllowed, false, 'password reset is still off');
+    assert.equal(
+      broken.state.realm.resetCredentialsFlow,
+      'reset credentials',
+      'still bound as before',
+    );
+  } finally {
+    broken.server.close();
+  }
+});
+
+test('R253 follow-up: the aligned messages are the ones the development realm and the hr-dev template carry', () => {
+  const python = source('keycloak_realm_align.py');
+  const dev = JSON.parse(read('infrastructure/docker/keycloak/realm-divalhr-dev.json'));
+  for (const document of [dev, realm]) {
+    assert.equal(document.actionTokenGeneratedByUserLifespan, 900);
+    for (const [locale, text] of Object.entries({
+      en: 'Sign-in failed. Check your details and try again.',
+      fr: 'Connexion impossible. Vérifiez vos informations et réessayez.',
+    })) {
+      assert.equal(document.localizationTexts[locale].divalhrSignInFailed, text);
+      assert.ok(python.includes(`"${locale}": "${text}"`), `${locale} text in the alignment`);
+    }
+  }
+  assert.match(python, /LIFESPAN = 900/);
 });
 
 test('LAUNCH-003: keycloak_realm_align.py --stop-before-bind verifies the copy and enables nothing', async () => {
@@ -1568,7 +1683,7 @@ test('LAUNCH-003: keycloak_realm_align.py refuses unknown or conflicting options
  * JSON with their flows exactly as flagged (built-in), users carry credentials, and the flow API
  * behaves as in `fakeRealmAdmin` (flattened levels, no edits to built-in flows, flow copies).
  */
-async function fakeKeycloakRealms({ corrupt = false } = {}) {
+async function fakeKeycloakRealms({ corrupt = false, dropMessages = false } = {}) {
   let next = 1;
   const nid = (prefix) => `${prefix}-${next++}`;
   const state = { realms: {}, log: [] };
@@ -1595,10 +1710,17 @@ async function fakeKeycloakRealms({ corrupt = false } = {}) {
         })),
       };
     }
-    const { authenticationFlows, clients, users, ...settings } = rep;
-    // Keycloak binds the built-in reset flow on import when the file names none.
+    const { authenticationFlows, clients, users, localizationTexts, ...settings } = rep;
+    // Keycloak binds the built-in reset flow on import when the file names none, and gives a
+    // recovery link five minutes unless the file says otherwise.
     settings.resetCredentialsFlow ??= 'reset credentials';
-    state.realms[rep.realm] = { settings, flows, users: [] };
+    settings.actionTokenGeneratedByUserLifespan ??= 300;
+    state.realms[rep.realm] = {
+      settings,
+      flows,
+      users: [],
+      messages: structuredClone(localizationTexts ?? {}),
+    };
   };
   const copyFlow = (realm, source, name) => {
     realm.flows[name] = {
@@ -1652,6 +1774,13 @@ async function fakeKeycloakRealms({ corrupt = false } = {}) {
         Object.assign(realm.settings, json);
         if (corrupt) realm.users.forEach((u) => (u.credentials[0].createdDate += 1));
         return send(204);
+      }
+      if ((m = rest.match(/^\/localization\/(en|fr)$/))) {
+        if (req.method === 'GET') return send(200, realm.messages[m[1]] ?? {});
+        if (req.method === 'POST') {
+          if (!dropMessages) realm.messages[m[1]] = { ...json };
+          return send(204);
+        }
       }
       if (rest === '/users' && req.method === 'POST') {
         const id = nid('user');
@@ -1733,10 +1862,38 @@ async function fakeKeycloakRealms({ corrupt = false } = {}) {
 }
 
 const REHEARSAL = join(OPS, 'realm_align_rehearsal.py');
+// Stands in for verify-realm.mjs, which is tested against the real rules in infrastructure/docker/
+// keycloak: it reads the fake realm and applies the sign-in and recovery rule, so the helper's own
+// logic (what it verifies, and when) is exercised without a Keycloak.
+const VERIFIER_STUB = join(tmp(), 'verify-stub.mjs');
+writeFileSync(
+  VERIFIER_STUB,
+  `#!/usr/bin/env node
+const base = process.env.KEYCLOAK_URL + '/admin/realms/' + process.env.KEYCLOAK_REALM;
+const headers = { Authorization: 'Bearer stand-in' };
+const get = async (path) => (await fetch(base + path, { headers })).json();
+const realm = await get('');
+const texts = { en: await get('/localization/en'), fr: await get('/localization/fr') };
+const ok =
+  realm.loginTheme === 'divalhr' &&
+  realm.resetPasswordAllowed === true &&
+  realm.actionTokenGeneratedByUserLifespan <= 900 &&
+  ['en', 'fr'].every((l) => typeof texts[l].divalhrSignInFailed === 'string');
+console.log('PASS locales-and-messages');
+console.log((ok ? 'PASS ' : 'FAIL ') + 'sign-in-theme-and-recovery');
+process.exit(ok ? 0 : 1);
+`,
+  { mode: 0o755 },
+);
 const rehearse = (fake, env = { HR_DEV_REHEARSAL: '1' }) =>
   new Promise((resolve) => {
     const child = spawn('python3', [REHEARSAL, fake.base, aiSecrets(null)], {
-      env: { ...process.env, HR_DEV_REHEARSAL: '', ...env },
+      env: {
+        ...process.env,
+        HR_DEV_REHEARSAL: '',
+        HR_DEV_REHEARSAL_VERIFIER: VERIFIER_STUB,
+        ...env,
+      },
     });
     let stdout = '';
     let stderr = '';
@@ -1756,6 +1913,14 @@ test('R253-2: the migration rehearsal proves the legacy-to-aligned upgrade and c
       /PASS before binding: bound flow, password reset and theme are exactly as they were/,
       /PASS every user, credential and authenticator is unchanged/,
       /PASS the original flows are preserved row for row/,
+      /PASS legacy realm: no sign-in failure messages and no 900-second recovery-link lifetime yet/,
+      /PASS the recovery-link lifetime is 900 seconds/,
+      /PASS the sign-in failure messages are added and every other message is exactly as it was/,
+      /PASS the migrated realm passes the complete final realm verification/,
+      /PASS a fresh import of the current hr-dev template passes the complete final realm verification/,
+      /PASS alignment changes nothing in a fresh import/,
+      /PASS control: a realm without the sign-in failure messages fails the final verification/,
+      /PASS control: alignment adds the missing messages and the realm then passes/,
       /PASS a second run changes nothing/,
       /PASS rollback: the previous safe binding is back and password reset is off/,
       /PASS aligning again after a rollback reuses the copy/,
@@ -1790,6 +1955,18 @@ test('R253-2: the migration rehearsal fails when users or authenticators change 
   }
 });
 
+test('R253-2: the migration rehearsal fails when the sign-in messages do not end up in the realm', async () => {
+  const fake = await fakeKeycloakRealms({ dropMessages: true });
+  try {
+    const result = await rehearse(fake);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /^FAIL .*(full run succeeds|passes the complete final)/m);
+    assert.deepEqual(Object.keys(fake.state.realms), [], 'its realms are still deleted');
+  } finally {
+    fake.server.close();
+  }
+});
+
 test('R253-2: the migration rehearsal never runs outside a rehearsal or against a remote Keycloak', async () => {
   const fake = await fakeKeycloakRealms();
   try {
@@ -1810,6 +1987,9 @@ test('R253-2: the legacy realm fixture is the previous template: the current one
   const current = JSON.parse(JSON.stringify(realm));
   current.resetPasswordAllowed = false;
   delete current.loginTheme;
+  delete current.actionTokenGeneratedByUserLifespan;
+  delete current.localizationTexts.en.divalhrSignInFailed;
+  delete current.localizationTexts.fr.divalhrSignInFailed;
   for (const flow of current.authenticationFlows) {
     if (flow.alias !== 'Reset - Conditional OTP') continue;
     flow.description =
@@ -1865,6 +2045,16 @@ test('LAUNCH-003: the hr-dev template and the deployment carry the theme and the
   const helper = source('realm_align_rehearsal.py').replace(/"""[\s\S]*?"""/u, '');
   assert.doesNotMatch(helper, /["']divalhr-test["']/, 'the live realm is never a target');
   assert.match(helper, /divalhr-align-rehearsal-ok/);
+  assert.match(
+    helper,
+    /realm-divalhr-test\.json/,
+    'the fresh import uses the actual current template',
+  );
+  assert.match(
+    helper,
+    /verify-realm\.mjs/,
+    'the migrated and fresh realms get the final verification',
+  );
   assert.match(source('keycloak-realm-align.sh'), /"\$@"/, 'the operator can pass --rollback');
   assert.match(source('keycloak-realm-align.sh'), /divalhr_lock "/);
   assert.match(source('keycloak-realm-align.sh'), /hr_require_root/);

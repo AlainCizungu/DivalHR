@@ -121,11 +121,15 @@ jobs:
           KEYCLOAK_VERIFY_TRANSPORT: compose
           KEYCLOAK_ADMIN_USER: dev-kc-admin
           KEYCLOAK_ADMIN_PASSWORD: dev-only-keycloak-admin
-      # LAUNCH-003 (R253-2): the upgrade of a legacy hr-dev realm to the aligned one, on this real
-      # Keycloak. The old template is imported as two realms of its own (divalhr-align-rehearsal-*),
-      # aligned, rolled back and compared, and both are deleted; no other realm is touched. The same
-      # script runs in the AWS rehearsal (step realm-align-migration).
-      - name: hr-dev realm alignment upgrade on a real Keycloak (isolated realms)
+      # LAUNCH-003 (R253-2 and the failed AWS verification of 71a337b): on this real Keycloak, the
+      # old hr-dev template is imported as a realm of its own (divalhr-align-rehearsal-*), upgraded,
+      # rolled back and compared, and the migrated realm must pass the complete final realm
+      # verification (verify-realm.mjs, the one every deployment runs). The actual current hr-dev
+      # template is imported fresh and must pass the same verification, and a control realm missing
+      # the sign-in messages must fail it, so a missing setting fails here and not first on AWS. All
+      # realms are deleted again; no other realm is touched. The same script runs in the AWS
+      # rehearsal (step realm-align-migration).
+      - name: hr-dev realm upgrade, fresh import and final verification on a real Keycloak (isolated realms)
         env:
           HR_DEV_REHEARSAL: '1'
         run: |

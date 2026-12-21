@@ -4,12 +4,13 @@
     HR_DEV_REHEARSAL=1 realm_align_rehearsal.py <admin base url> <secrets dir>
 
 The persistent hr-dev realm was imported from the template as it was before LAUNCH-003: built-in
-reset flows with `reset-otp`, no login theme, password reset off. `keycloak_realm_align.py` brings
-such a realm up to date. This script rehearses exactly that upgrade, on a Keycloak that is thrown
-away afterwards (the AWS rehearsal stack, or the development stack in CI), and never on a live
-environment: it refuses to run without HR_DEV_REHEARSAL=1 or against a non-loopback address, and it
-creates, changes and deletes only two realms of its own, `divalhr-align-rehearsal-ok` and
-`divalhr-align-rehearsal-stop`. No other realm is read for change.
+reset flows with `reset-otp`, no login theme, password reset off, and none of the sign-in failure
+messages or recovery-link lifetime the final realm verification now requires.
+`keycloak_realm_align.py` brings such a realm up to date. This script rehearses exactly that
+upgrade, on a Keycloak that is thrown away afterwards (the AWS rehearsal stack, or the development
+stack in CI), and never on a live environment: it refuses to run without HR_DEV_REHEARSAL=1 or
+against a non-loopback address, and it creates, changes and deletes only four realms of its own
+(`divalhr-align-rehearsal-ok`, `-stop`, `-fresh`, `-missing`). No other realm is read for change.
 
 The legacy realm is imported from the committed copy of the old template
 (rehearsal/realm-divalhr-test-legacy.json), so its flows are built-in exactly as in production use,
@@ -17,13 +18,21 @@ and it gets two synthetic users, one of them with an authenticator. It then prov
 
 1. the verified copy of the reset flow exists, while nothing is bound or enabled yet (the
    `--stop-before-bind` stage);
-2. the full run binds the verified copy, enables password reset and sets the theme;
+2. the full run binds the verified copy, enables password reset, sets the theme and the 900-second
+   recovery-link lifetime, and adds the French and English sign-in failure messages to the realm's
+   existing messages without changing any other message;
 3. every user, credential and authenticator is identical before and after (ids and creation dates);
 4. the original flows are preserved row for row;
-5. a second run changes nothing (every flow, every setting, every user);
-6. a realm whose flow has an unexpected shape stops with nothing written;
-7. `--rollback` returns the realm to the previous safe binding with password reset off, and
-   aligning again restores the aligned state without a second copy.
+5. the migrated realm passes the same final realm verification the AWS rehearsal and every
+   deployment run (`verify-realm.mjs --mode=final`, every rule);
+6. a second run changes nothing (every flow, every setting, every message, every user);
+7. a realm whose flow has an unexpected shape stops with nothing written;
+8. `--rollback` returns the realm to the previous safe binding with password reset off, and
+   aligning again restores the aligned state without a second copy;
+9. a fresh import of the actual current hr-dev template passes the same verification as it is, and
+   alignment finds nothing to change in it;
+10. a control realm imported from the current template minus the sign-in messages fails that
+   verification, so a missing setting is caught here and not first on AWS.
 
 Prints PASS/FAIL lines naming checks only: never a password, secret, token or personal value.
 """
@@ -42,9 +51,18 @@ from keycloak_admin_setup import call, fail, read_env, token_for_retrying  # noq
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ALIGN = os.path.join(HERE, "keycloak_realm_align.py")
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 LEGACY = os.path.join(HERE, "rehearsal", "realm-divalhr-test-legacy.json")
+CURRENT = os.path.join(ROOT, "infrastructure", "hr-dev", "keycloak", "realm-divalhr-test.json")
+VERIFY_REALM = os.path.join(ROOT, "infrastructure", "docker", "keycloak", "verify-realm.mjs")
 OK_REALM = "divalhr-align-rehearsal-ok"
 STOP_REALM = "divalhr-align-rehearsal-stop"
+FRESH_REALM = "divalhr-align-rehearsal-fresh"
+MISSING_REALM = "divalhr-align-rehearsal-missing"
+REALMS = (OK_REALM, STOP_REALM, FRESH_REALM, MISSING_REALM)
+LOCALES = ("en", "fr")
+SIGN_IN_KEY = "divalhrSignInFailed"
+UNRELATED_KEY = "rehearsalUnrelatedMessage"
 ORIGINAL_FLOWS = ["reset credentials", "Reset - Conditional OTP"]
 ALIGNED_FLOW = "divalhr reset credentials"
 FIRST_STEPS = ["reset-credentials-choose-user", "reset-credential-email", "reset-password"]
@@ -54,6 +72,7 @@ SETTINGS = [
     "passwordPolicy", "bruteForceProtected", "sslRequired", "enabled", "internationalizationEnabled",
     "defaultLocale", "supportedLocales", "eventsEnabled", "otpPolicyType", "otpPolicyDigits",
     "otpPolicyPeriod", "otpPolicyAlgorithm", "loginWithEmailAllowed", "registrationAllowed",
+    "actionTokenGeneratedByUserLifespan",
 ]
 FAILURES = []
 
@@ -94,8 +113,8 @@ class Keycloak:
         return call(method, f"{self.base}/admin/realms{path}", self.token(), body=body)
 
 
-def legacy_template(mutate=None):
-    with open(LEGACY, encoding="utf-8") as handle:
+def load_template(path, mutate=None):
+    with open(path, encoding="utf-8") as handle:
         text = handle.read()
     text = text.replace("${HR_DEV_ORIGIN}", "https://rehearsal.invalid")
     text = text.replace("${DIVALHR_KEYCLOAK_PROVISIONER_SECRET}", secrets.token_urlsafe(32))
@@ -107,7 +126,7 @@ def legacy_template(mutate=None):
 
 
 def drop_fixed_ids(node):
-    """Group ids are unique across every realm of a Keycloak, and the fixture carries the ids the
+    """Group ids are unique across every realm of a Keycloak, and the templates carry the ids the
     real realm already uses, so the import would answer 409. Keycloak generates fresh ones."""
     if isinstance(node, dict):
         node.pop("id", None)
@@ -118,14 +137,53 @@ def drop_fixed_ids(node):
             drop_fixed_ids(value)
 
 
-def create_realm(kc, name, mutate=None):
+def create_realm(kc, name, mutate=None, template=LEGACY):
     kc.api("DELETE", f"/{name}")
-    realm = legacy_template(mutate)
+    realm = load_template(template, mutate)
     realm["realm"] = name
     realm["displayName"] = name
     status, _, _ = kc.api("POST", "", realm)
     if status != 201:
-        fail(f"importing the legacy realm {name} returned {status}")
+        fail(f"importing the realm {name} returned {status}")
+
+
+def messages(kc, realm):
+    result = {}
+    for locale in LOCALES:
+        status, texts, _ = kc.api("GET", f"/{realm}/localization/{locale}")
+        if status != 200 or not isinstance(texts, dict):
+            fail(f"reading the {locale} messages returned {status}")
+        result[locale] = texts
+    return result
+
+
+def add_unrelated_messages(kc, realm):
+    """An operator's own message in each language: alignment must leave it exactly as it is."""
+    for locale, texts in messages(kc, realm).items():
+        merged = {**texts, UNRELATED_KEY: f"kept {locale}"}
+        status, _, _ = kc.api("POST", f"/{realm}/localization/{locale}", merged)
+        if status != 204:
+            fail(f"seeding a {locale} message returned {status}")
+
+
+def verify_realm(kc, realm):
+    """The same final realm verification every deployment runs, against one realm of this Keycloak."""
+    override = os.environ.get("HR_DEV_REHEARSAL_VERIFIER")  # a test seam: the unit tests' stand-in
+    env = {
+        **os.environ,
+        "PATH": os.environ.get("HR_DEV_USER_PATH") or os.environ.get("PATH", ""),
+        "KEYCLOAK_VERIFY_TRANSPORT": "http",
+        "KEYCLOAK_REALM": realm,
+        "KEYCLOAK_URL": kc.base,
+        "KEYCLOAK_ADMIN_USER": kc.user,
+        "KEYCLOAK_ADMIN_PASSWORD": kc.password,
+    }
+    command = [override] if override else ["node", VERIFY_REALM, "--mode=final"]
+    result = subprocess.run(command, capture_output=True, text=True, timeout=240, check=False, env=env)
+    lines = [line for line in result.stdout.splitlines() if line.startswith(("PASS ", "FAIL ", "PENDING "))]
+    for line in lines:
+        print("    " + line, flush=True)
+    return result.returncode, lines
 
 
 def create_user(kc, realm, username, with_authenticator):
@@ -216,7 +274,12 @@ def settings(kc, realm):
 
 
 def snapshot(kc, realm):
-    return {"settings": settings(kc, realm), "flows": all_flows(kc, realm), "users": users_state(kc, realm)}
+    return {
+        "settings": settings(kc, realm),
+        "flows": all_flows(kc, realm),
+        "users": users_state(kc, realm),
+        "messages": messages(kc, realm),
+    }
 
 
 def aligned(kc, realm, alias):
@@ -262,12 +325,58 @@ def originals(snap):
     return {alias: snap["flows"][alias] for alias in ORIGINAL_FLOWS}
 
 
+SIGN_IN_FAILED = {
+    "en": "Sign-in failed. Check your details and try again.",
+    "fr": "Connexion impossible. Vérifiez vos informations et réessayez.",
+}
+
+
+def fresh_and_missing(kc):
+    """The actual current template: complete on a fresh import, and a missing setting is caught."""
+    create_realm(kc, FRESH_REALM, template=CURRENT)
+    first = snapshot(kc, FRESH_REALM)
+    code, lines = verify_realm(kc, FRESH_REALM)
+    check(
+        code == 0 and lines and all(line.startswith("PASS ") for line in lines),
+        "a fresh import of the current hr-dev template passes the complete final realm verification",
+    )
+    run = run_align(kc, FRESH_REALM)
+    check(
+        run.returncode == 0 and "reset flow: present" in run.stdout and "realm settings: present" in run.stdout,
+        "alignment finds a fresh import complete",
+    )
+    check(snapshot(kc, FRESH_REALM) == first, "alignment changes nothing in a fresh import")
+
+    def without_messages(realm):
+        for locale in LOCALES:
+            realm["localizationTexts"][locale].pop(SIGN_IN_KEY, None)
+
+    create_realm(kc, MISSING_REALM, without_messages, template=CURRENT)
+    code, lines = verify_realm(kc, MISSING_REALM)
+    check(
+        code != 0 and "FAIL sign-in-theme-and-recovery" in lines,
+        "control: a realm without the sign-in failure messages fails the final verification",
+    )
+    run = run_align(kc, MISSING_REALM)
+    code, lines = verify_realm(kc, MISSING_REALM)
+    check(
+        run.returncode == 0 and code == 0,
+        "control: alignment adds the missing messages and the realm then passes",
+    )
+
+
 def scenario(kc):
     create_realm(kc, OK_REALM)
     create_user(kc, OK_REALM, "rehearsal-plain", False)
     create_user(kc, OK_REALM, "rehearsal-authenticator", True)
+    add_unrelated_messages(kc, OK_REALM)
     before = snapshot(kc, OK_REALM)
     s = before["settings"]
+    check(
+        all(SIGN_IN_KEY not in before["messages"][locale] for locale in LOCALES)
+        and before["settings"]["actionTokenGeneratedByUserLifespan"] != 900,
+        "legacy realm: no sign-in failure messages and no 900-second recovery-link lifetime yet",
+    )
     check(
         s["resetPasswordAllowed"] is False and not s["loginTheme"] and s["resetCredentialsFlow"] == "reset credentials",
         "legacy realm: password reset off, no theme, bound to the original reset flow",
@@ -302,6 +411,19 @@ def scenario(kc):
     check(aligned(kc, OK_REALM, a["resetCredentialsFlow"]), "the realm's actively bound flow is verified aligned")
     check(originals(after) == originals(before), "the original flows are preserved row for row (ids included)")
     check(after["users"] == before["users"], "every user, credential and authenticator is unchanged (ids and dates)")
+    check(a["actionTokenGeneratedByUserLifespan"] == 900, "the recovery-link lifetime is 900 seconds")
+    expected_messages = {
+        locale: {**before["messages"][locale], SIGN_IN_KEY: SIGN_IN_FAILED[locale]} for locale in LOCALES
+    }
+    check(
+        after["messages"] == expected_messages,
+        "the sign-in failure messages are added and every other message is exactly as it was",
+    )
+    code, lines = verify_realm(kc, OK_REALM)
+    check(
+        code == 0 and lines and all(line.startswith("PASS ") for line in lines),
+        "the migrated realm passes the complete final realm verification",
+    )
 
     again = run_align(kc, OK_REALM)
     third = snapshot(kc, OK_REALM)
@@ -343,6 +465,8 @@ def scenario(kc):
                     }
                 )
 
+    fresh_and_missing(kc)
+
     create_realm(kc, STOP_REALM, unexpected)
     create_user(kc, STOP_REALM, "rehearsal-authenticator", True)
     status, _, _ = kc.api(
@@ -373,7 +497,7 @@ def main() -> None:
     try:
         scenario(kc)
     finally:
-        for name in (OK_REALM, STOP_REALM):
+        for name in REALMS:
             kc.api("DELETE", f"/{name}")
     if FAILURES:
         print(f"FAIL realm alignment migration: {len(FAILURES)} check(s) failed")
