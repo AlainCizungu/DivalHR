@@ -1,57 +1,358 @@
-/* DivalHR sign-in theme (LAUNCH-003 E3). Tokens only over keycloak.v2: no layout is replaced, so
-   Keycloak's focus handling, form semantics and responsive behaviour are kept. Reflow holds at 320 px. */
+/* DivalHR authentication experience (LAUNCH-003). A branded shell around the stock keycloak.v2 forms:
+   Keycloak keeps every form, validation, focus and password-visibility behaviour; this file and
+   template.ftl only add the brand panel, the request-access panel and the visual system.
+   Brand tokens follow the commercial site: violet #5a3fd0 / #4b2fb8, teal #13b8a6, navy #071b2b.
+   Contrast (WCAG 1.4.3): #fff on #5a3fd0 6.4:1, #0b1b2b on #fff 17:1, #4b2fb8 on #fff 8.6:1,
+   #e6eef5 on #071b2b 15:1. Reflow holds at 320 px. */
 :root {
+  --dv-navy: #071b2b;
+  --dv-navy-2: #0f2f4a;
+  --dv-violet: #5a3fd0;
+  --dv-violet-d: #4b2fb8;
+  --dv-teal: #13b8a6;
+  --dv-ink: #0b1b2b;
+  --dv-muted: #44546a;
+  --dv-line: #d5dbe5;
+  --dv-surface: #f4f6fb;
   --pf-v5-global--primary-color--100: #5a3fd0;
   --pf-v5-global--primary-color--200: #4b2fb8;
   --pf-v5-global--link--Color: #4b2fb8;
   --pf-v5-global--link--Color--hover: #35208f;
   --pf-v5-global--BorderRadius--sm: 8px;
+  --pf-v5-global--FontFamily--text:
+    'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --pf-v5-global--FontFamily--heading:
+    'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
 }
-body,
-.pf-v5-c-login {
-  background: #f6f5fb;
+html,
+body.dv-body {
+  background: var(--dv-surface);
+  color: var(--dv-ink);
+  font-family: var(--pf-v5-global--FontFamily--text);
 }
-.pf-v5-c-login__container {
-  max-width: 100%;
+body.dv-body {
+  margin: 0;
+  min-height: 100vh;
+  background-image: none;
 }
-/* The parent keycloak.v2 draws the brand header in white (with !important) for its dark page
-   background. This theme's page is light, so the header takes a dark colour: #1b1464 on #f6f5fb is
-   about 15:1 (WCAG 1.4.3 needs 4.5:1; 3:1 for large text). It holds for any header text. */
-.pf-v5-c-login #kc-header-wrapper,
-#kc-header-wrapper {
-  color: #1b1464 !important;
+.dv-skip {
+  position: absolute;
+  inset-inline-start: 0.5rem;
+  top: -4rem;
+  z-index: 10;
+  padding: 0.6rem 1rem;
+  background: #fff;
+  color: var(--dv-violet-d);
+  border-radius: 8px;
+  font-weight: 600;
 }
-.pf-v5-c-login__main {
-  border-radius: 12px;
-  border-top: 4px solid #6d4de6;
-  box-shadow: 0 8px 28px rgba(35, 25, 80, 0.12);
+.dv-skip:focus {
+  top: 0.5rem;
+}
+.dv-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  min-height: 100vh;
+}
+/* Brand panel */
+.dv-brand {
+  position: relative;
+  overflow: hidden;
+  color: #e6eef5;
+  background: radial-gradient(
+    120% 90% at 0% 0%,
+    #1b3a5a 0%,
+    var(--dv-navy-2) 38%,
+    var(--dv-navy) 100%
+  );
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem clamp(2rem, 5vw, 4.5rem);
+}
+.dv-brand::after {
+  content: '';
+  position: absolute;
+  inset: auto -20% -30% auto;
+  width: 70%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(109, 77, 230, 0.35), transparent);
+  pointer-events: none;
+}
+.dv-brand__inner {
+  position: relative;
+  z-index: 1;
+  max-width: 34rem;
+  width: 100%;
+}
+.dv-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+}
+.dv-logo__mark {
+  display: block;
+  border-radius: 10px;
+}
+.dv-logo__word {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+.dv-brand__headline {
+  margin: 2.5rem 0 0.75rem;
+  font-size: clamp(1.75rem, 2.6vw, 2.5rem);
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.dv-brand__lead {
+  margin: 0 0 1.5rem;
+  font-size: 1.125rem;
+  line-height: 1.5;
+  color: #e6eef5;
+}
+.dv-points {
+  list-style: none;
+  margin: 0 0 2rem;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+.dv-points li {
+  position: relative;
+  padding-inline-start: 2rem;
+  line-height: 1.45;
+  color: #e6eef5;
+}
+.dv-points li::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0.15rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  background: var(--dv-teal)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.6 2.6L12 5.6' fill='none' stroke='%23071b2b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 80% no-repeat;
+}
+.dv-illustration {
+  display: block;
+  width: 100%;
+  max-width: 30rem;
+  height: auto;
+}
+/* Stage: top bar, card, request access */
+.dv-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.25rem clamp(1rem, 4vw, 3rem) 1.5rem;
+  min-width: 0;
+}
+.dv-topbar {
+  width: 100%;
+  max-width: 30rem;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1rem;
+  min-height: 3rem;
+}
+.dv-logo--compact {
+  display: none;
+  margin-inline-end: auto;
+}
+.dv-logo--compact .dv-logo__word {
+  color: var(--dv-navy);
+  font-size: 1.25rem;
+}
+.dv-lang .pf-v5-c-form-control,
+.dv-lang > div {
+  min-width: 8.5rem;
+}
+.pf-v5-c-login.dv-login {
+  background: transparent;
+  width: 100%;
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  padding: 0;
+}
+.dv-login .pf-v5-c-login__container {
+  display: block;
+  max-width: 30rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+.dv-card.pf-v5-c-login__main {
+  margin: 1rem 0 0;
+  width: 100%;
+  background: #fff;
+  border: 1px solid var(--dv-line);
+  border-top: 4px solid var(--dv-violet);
+  border-radius: 14px;
+  box-shadow: 0 14px 40px rgba(7, 27, 43, 0.1);
+}
+.dv-card .pf-v5-c-login__main-header {
+  display: block;
+  padding: 2rem 2rem 0.25rem;
+  border: 0;
+}
+.dv-card .pf-v5-c-login__main-header-utilities {
+  display: none;
+}
+.dv-card .pf-v5-c-login__main-body {
+  padding: 0.75rem 2rem 2rem;
+}
+#kc-page-title {
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--dv-ink);
+}
+.pf-v5-c-form__label-text {
+  font-weight: 600;
+  color: var(--dv-ink);
+}
+.pf-v5-c-form-control,
+.pf-v5-c-form-control input,
+.pf-v5-c-form-control select {
+  min-height: 2.75rem;
+  font-size: 1rem;
+}
+.pf-v5-c-form-control {
+  border-radius: 8px;
 }
 .pf-v5-c-button.pf-m-primary {
-  background-color: #5a3fd0;
+  min-height: 3rem;
+  font-size: 1rem;
+  font-weight: 600;
+  border-radius: 8px;
+  background-color: var(--dv-violet);
   color: #fff;
 }
 .pf-v5-c-button.pf-m-primary:hover,
 .pf-v5-c-button.pf-m-primary:focus {
-  background-color: #4b2fb8;
+  background-color: var(--dv-violet-d);
+}
+.pf-v5-c-button.pf-m-secondary {
+  min-height: 3rem;
+  border-radius: 8px;
+  font-weight: 600;
+}
+#kc-attempted-username {
+  color: var(--dv-ink);
+}
+/* Request access panel: prominent but secondary to signing in */
+.dv-access {
+  width: 100%;
+  max-width: 30rem;
+  margin-top: 1.25rem;
+  padding: 1.25rem 1.5rem 1.5rem;
+  background: #fff;
+  border: 1px solid var(--dv-line);
+  border-radius: 14px;
+  box-shadow: 0 6px 20px rgba(7, 27, 43, 0.06);
+}
+.dv-access__title {
+  margin: 0 0 0.35rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--dv-ink);
+}
+.dv-access__text,
+.dv-access__note {
+  margin: 0 0 0.9rem;
+  line-height: 1.5;
+  color: var(--dv-muted);
+  font-size: 0.95rem;
+}
+.dv-access__note {
+  margin: 0.9rem 0 0;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--dv-line);
+}
+.dv-access__cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  border-radius: 8px;
+  border: 2px solid var(--dv-violet);
+  color: var(--dv-violet-d);
+  font-weight: 700;
+  text-decoration: none;
+  background: #fff;
+}
+.dv-access__cta:hover {
+  background: var(--dv-violet);
+  color: #fff;
+}
+.dv-footer {
+  margin-top: auto;
+  padding-top: 1.25rem;
+  font-size: 0.85rem;
+  color: var(--dv-muted);
 }
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 3px solid #1b1464;
+  outline: 3px solid var(--dv-navy);
   outline-offset: 2px;
+  box-shadow: 0 0 0 5px #fff;
 }
 .pf-v5-c-alert__title,
-.pf-v5-c-helper-text__item-text {
+.pf-v5-c-helper-text__item-text,
+.dv-card {
   overflow-wrap: anywhere;
 }
-@media (max-width: 480px) {
-  .pf-v5-c-login__main {
-    border-radius: 0;
+#kc-header-wrapper {
+  /* Kept for the existing contrast contract: the brand wordmark sits on the navy panel. */
+  color: #ffffff !important;
+  text-transform: none;
+  letter-spacing: normal;
+}
+/* Tablet and mobile: the brand panel collapses to a compact bar */
+@media (max-width: 960px) {
+  .dv-shell {
+    display: block;
   }
-  .pf-v5-c-login__main-body,
-  .pf-v5-c-login__main-header {
-    padding-inline: 1rem;
+  .dv-brand {
+    display: none;
+  }
+  .dv-stage {
+    min-height: 100vh;
+    padding-top: 1rem;
+  }
+  .dv-logo--compact {
+    display: inline-flex;
+  }
+  .dv-topbar {
+    justify-content: space-between;
+  }
+}
+@media (max-width: 480px) {
+  .dv-card .pf-v5-c-login__main-header {
+    padding: 1.5rem 1.25rem 0.25rem;
+  }
+  .dv-card .pf-v5-c-login__main-body {
+    padding: 0.5rem 1.25rem 1.5rem;
+  }
+  #kc-page-title {
+    font-size: 1.5rem;
+  }
+  .dv-access {
+    padding: 1rem 1.1rem 1.25rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -59,4 +360,28 @@ select:focus-visible {
     animation: none !important;
     transition: none !important;
   }
+}
+.pf-v5-c-login.dv-login {
+  min-height: 0;
+}
+.dv-stage {
+  justify-content: flex-start;
+}
+@media (min-width: 961px) {
+  .dv-stage {
+    padding-top: 1.25rem;
+  }
+  .dv-topbar + .dv-login {
+    margin-top: auto;
+  }
+  .dv-footer {
+    margin-top: auto;
+  }
+}
+/* The stock restart-login tooltip is positioned off to the side and widens the page on phones. */
+.kc-login-tooltip .kc-tooltip-text {
+  display: none;
+}
+.dv-shell {
+  overflow-x: clip;
 }

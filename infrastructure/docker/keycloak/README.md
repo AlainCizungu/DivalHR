@@ -375,3 +375,11 @@ the previous browser flow and remove the web client's `acr` minimum, *together w
 the Core change; with only the realm rolled back, the Core keeps denying privileged requests.
 
 **Sign-in theme (LAUNCH-003).** The `divalhr` login theme under `themes/divalhr/login` extends `keycloak.v2` and is baked into the image (rebuild with `docker compose build keycloak` after editing it). The development realm enables password recovery (15-minute links), keeps self-registration off and does not let a reset e-mail re-enroll an authenticator. Existing realms keep their old settings until changed through the admin API; `pnpm realm:verify` reports `sign-in-theme-and-recovery`.
+
+## Sign-in experience (LAUNCH-003)
+
+The `divalhr` login theme is a branded shell over the stock `keycloak.v2` forms. `template.ftl` adds the brand panel, the language switch, the **Request access** panel and a labelled read-only username field on the second-factor and recovery pages; `login-config-totp.ftl` only repairs two label bindings. Everything else (forms, validation, password visibility, scripts) is Keycloak's own.
+
+- **Customer-facing name.** The realm `displayName` is plain `DivalHR` in every realm, so no page header, browser title or e-mail carries environment wording. Isolation stays where it belongs: the realm name (`divalhr-dev`, `divalhr-test`), the stack, the secrets and the guards. `ops/hr-dev/keycloak_realm_align.py` sets and verifies the name on an existing realm, and `verify-realm.mjs` refuses environment wording in it.
+- **Request access.** Prospective employers go to the existing public evaluation intake (`/evaluation?intent=evaluation`). The link is resolved against the client's `baseUrl` when it has one (development, where the app and Keycloak are on different ports) and otherwise against the site root (hr-dev and production share one origin). Employees and managers are told they are invited by their employer's administrator. Self-registration stays off.
+- **Not changed here.** The Keycloak event-log privacy correction (attempted addresses and client IPs) is a separate mandatory production-launch item.

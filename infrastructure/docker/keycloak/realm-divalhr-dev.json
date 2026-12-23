@@ -1,6 +1,6 @@
 {
   "realm": "divalhr-dev",
-  "displayName": "DivalHR — DEVELOPMENT ONLY",
+  "displayName": "DivalHR",
   "enabled": true,
   "sslRequired": "none",
   "registrationAllowed": false,
@@ -29,7 +29,7 @@
     "host": "mailpit",
     "port": "1025",
     "from": "no-reply@divalhr.localhost",
-    "fromDisplayName": "DivalHR (development)",
+    "fromDisplayName": "DivalHR",
     "ssl": "false",
     "starttls": "false",
     "auth": "false"
@@ -94,6 +94,7 @@
       "serviceAccountsEnabled": false,
       "frontchannelLogout": true,
       "fullScopeAllowed": false,
+      "baseUrl": "http://localhost:5173/",
       "redirectUris": ["http://localhost:5173/auth/callback"],
       "webOrigins": ["http://localhost:5173"],
       "attributes": {
