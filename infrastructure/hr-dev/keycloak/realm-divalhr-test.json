@@ -1,6 +1,6 @@
 {
   "realm": "divalhr-test",
-  "displayName": "DivalHR — TEST ENVIRONMENT (synthetic data only)",
+  "displayName": "DivalHR",
   "enabled": true,
   "sslRequired": "all",
   "registrationAllowed": false,
@@ -29,7 +29,7 @@
     "host": "mailpit",
     "port": "1025",
     "from": "no-reply@hr-dev.example.test",
-    "fromDisplayName": "DivalHR (test environment)",
+    "fromDisplayName": "DivalHR",
     "ssl": "false",
     "starttls": "false",
     "auth": "false"

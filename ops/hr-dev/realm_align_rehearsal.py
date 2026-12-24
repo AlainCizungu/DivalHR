@@ -67,7 +67,7 @@ ORIGINAL_FLOWS = ["reset credentials", "Reset - Conditional OTP"]
 ALIGNED_FLOW = "divalhr reset credentials"
 FIRST_STEPS = ["reset-credentials-choose-user", "reset-credential-email", "reset-password"]
 SETTINGS = [
-    "loginTheme", "resetPasswordAllowed", "resetCredentialsFlow", "browserFlow", "registrationFlow",
+    "loginTheme", "displayName", "resetPasswordAllowed", "resetCredentialsFlow", "browserFlow", "registrationFlow",
     "directGrantFlow", "clientAuthenticationFlow", "dockerAuthenticationFlow", "firstBrokerLoginFlow",
     "passwordPolicy", "bruteForceProtected", "sslRequired", "enabled", "internationalizationEnabled",
     "defaultLocale", "supportedLocales", "eventsEnabled", "otpPolicyType", "otpPolicyDigits",
@@ -141,7 +141,6 @@ def create_realm(kc, name, mutate=None, template=LEGACY):
     kc.api("DELETE", f"/{name}")
     realm = load_template(template, mutate)
     realm["realm"] = name
-    realm["displayName"] = name
     status, _, _ = kc.api("POST", "", realm)
     if status != 201:
         fail(f"importing the realm {name} returned {status}")
@@ -382,6 +381,10 @@ def scenario(kc):
         "legacy realm: password reset off, no theme, bound to the original reset flow",
     )
     check(
+        "TEST ENVIRONMENT" in (s.get("displayName") or ""),
+        "legacy realm: the customer-facing name still carries the old environment wording",
+    )
+    check(
         [r[2] for r in before["flows"]["Reset - Conditional OTP"]] == ["conditional-user-configured", "reset-otp"],
         "legacy realm: the original second-factor step is reset-otp",
     )
@@ -407,6 +410,10 @@ def scenario(kc):
     check(
         a["resetCredentialsFlow"] == ALIGNED_FLOW and a["resetPasswordAllowed"] is True and a["loginTheme"] == "divalhr",
         "after the full run: the verified copy is bound, password reset is on, the theme is set",
+    )
+    check(
+        a["displayName"] == "DivalHR",
+        "after the full run: the customer-facing name is DivalHR, with no environment wording",
     )
     check(aligned(kc, OK_REALM, a["resetCredentialsFlow"]), "the realm's actively bound flow is verified aligned")
     check(originals(after) == originals(before), "the original flows are preserved row for row (ids included)")

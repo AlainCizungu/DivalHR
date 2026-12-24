@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import {
   CORE_API,
@@ -18,7 +19,10 @@ import {
 //      in whichever order its flow shows them, the application receives no authorization code and
 //      no token until both are done, and the code page must have been shown before the app is
 //      reached;
-//   3. a completed reset consumes the link: a second use shows the expired-link page.
+//   3. a completed reset consumes the link: a second use shows the expired-link page;
+//   4. the pages that flow actually shows (the recovery authenticator-code page, with its read-only
+//      username field, and the new-password page) pass axe WCAG 2.2 A/AA plus best practice and
+//      carry no environment wording (LAUNCH-003 review).
 //
 // `dev-platform-recovery` exists only for this test (published development seed, platform-admin,
 // own TOTP). The reset sets the same password again so the test can run twice against one stack.
@@ -67,6 +71,30 @@ async function nextScreen(page: Page, previous?: Screen): Promise<Screen> {
   return found ?? 'APP';
 }
 
+/** Axe over the screen the flow is really showing, plus the labelled read-only username field. */
+async function auditScreen(page: Page, label: string) {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+    .analyze();
+  expect(
+    results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`),
+    `${label}: axe`,
+  ).toEqual([]);
+  const attempted = page.locator('#kc-attempted-username');
+  if ((await attempted.count()) > 0) {
+    await expect(
+      attempted,
+      `${label}: the read-only username has an accessible name`,
+    ).toHaveAccessibleName(/\S/u);
+  }
+  expect(await page.title(), `${label}: browser title`).not.toMatch(
+    /development|test environment|synthetic|staging|sandbox/iu,
+  );
+  expect(await page.locator('body').innerText(), `${label}: visible text`).not.toMatch(
+    /development only|test environment|synthetic data|staging|sandbox/iu,
+  );
+}
+
 async function clearMailbox(address: string) {
   await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${address}"`)}`, {
     method: 'DELETE',
@@ -104,7 +132,7 @@ async function resetLink(page: Page): Promise<string> {
  * whichever order Keycloak shows them, until the application is reached. Until both are done the
  * application must have received no authorization code and no token.
  */
-async function walkReset(page: Page, link: string) {
+async function walkReset(page: Page, link: string, { audit = false } = {}) {
   let bearer: string | undefined;
   page.on('request', (request) => {
     const header = request.headers().authorization;
@@ -124,6 +152,7 @@ async function walkReset(page: Page, link: string) {
   for (let step = 0; step < 4 && screen !== 'APP'; step++) {
     expect(appCallbacks).toEqual([]);
     expect(bearer).toBeUndefined();
+    if (audit) await auditScreen(page, `reset flow, ${screen} screen`);
     if (screen === 'CODE') {
       sawCode = true;
       if ((await page.locator('#username').count()) > 0) {
@@ -166,7 +195,7 @@ test.describe.serial('Launch gate: password recovery keeps MFA', { tag: '@identi
   test('a privileged user who follows the reset link still has to enter the current code', async ({
     page,
   }) => {
-    const walk = await walkReset(page, await resetLink(page));
+    const walk = await walkReset(page, await resetLink(page), { audit: true });
     // Reaching the application without the code page would mean the reset skipped the factor.
     expect(walk.screen).toBe('APP');
     expect(

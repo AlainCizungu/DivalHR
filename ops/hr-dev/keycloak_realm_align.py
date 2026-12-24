@@ -56,6 +56,11 @@ from keycloak_admin_setup import call, fail, read_env, token_for_retrying  # noq
 
 DEFAULT_REALM = "divalhr-test"
 THEME = "divalhr"
+# What customers see in the page header and the browser title (and the realm name inside e-mail
+# texts). Environment isolation lives in the realm name, the stack and its guards, never in
+# customer-facing wording. The SMTP sender display name is NOT aligned here: that would mean
+# rewriting the realm's SMTP settings object, which this script never touches.
+DISPLAY_NAME = "DivalHR"
 ORIGINAL_FLOW = "reset credentials"
 ALIGNED_FLOW = "divalhr reset credentials"
 FIRST_STEPS = ["reset-credentials-choose-user", "reset-credential-email", "reset-password"]
@@ -314,6 +319,10 @@ def main() -> None:
         wanted["resetCredentialsFlow"] = flow
     if current.get("loginTheme") != THEME:
         wanted["loginTheme"] = THEME
+    if current.get("displayName") != DISPLAY_NAME:
+        wanted["displayName"] = DISPLAY_NAME
+    if current.get("displayNameHtml"):
+        wanted["displayNameHtml"] = ""
     if current.get("resetPasswordAllowed") is not True:
         wanted["resetPasswordAllowed"] = True
     if current.get("actionTokenGeneratedByUserLifespan") != LIFESPAN:
@@ -331,11 +340,13 @@ def main() -> None:
     if (
         status != 200
         or final.get("loginTheme") != THEME
+        or final.get("displayName") != DISPLAY_NAME
+        or final.get("displayNameHtml")
         or final.get("resetPasswordAllowed") is not True
         or final.get("actionTokenGeneratedByUserLifespan") != LIFESPAN
         or not is_aligned(realm, token, final.get("resetCredentialsFlow", ""))
     ):
-        fail("the realm does not end with the theme, password reset, the recovery-link lifetime and the second factor on reset")
+        fail("the realm does not end with the theme, the customer-facing name, password reset, the recovery-link lifetime and the second factor on reset")
     print("reset second factor: verified")
 
 

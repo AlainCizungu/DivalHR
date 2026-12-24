@@ -79,25 +79,87 @@ function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-test('the brand header is dark on the light page, at least 4.5:1 (launch follow-up, Issue #249)', () => {
+test('the brand wordmark is light on the navy panel, at least 4.5:1, and body text is dark on white', () => {
   const css = read('resources/css/divalhr.css');
-  const header = /#kc-header-wrapper\s*\{[^}]*color:\s*(#[0-9a-fA-F]{6})\s*!important/.exec(css);
-  assert.ok(header, 'the stylesheet sets the brand header colour (the parent uses !important)');
-  const page = /body,\s*\.pf-v5-c-login\s*\{[^}]*background:\s*(#[0-9a-fA-F]{6})/.exec(css);
-  assert.ok(page, 'the stylesheet sets the page background');
-  assert.ok(contrast(header[1], page[1]) >= 4.5, `${header[1]} on ${page[1]}`);
-  // The failure this replaces: the parent's white header on this page was about 1.1:1.
-  assert.ok(contrast('#ffffff', page[1]) < 1.5);
+  const word = /#kc-header-wrapper\s*\{[^}]*color:\s*(#[0-9a-fA-F]{6})\s*!important/.exec(css);
+  assert.ok(word, 'the stylesheet sets the brand wordmark colour (the parent uses !important)');
+  const navy = /--dv-navy:\s*(#[0-9a-fA-F]{6})/.exec(css);
+  assert.ok(navy, 'the stylesheet sets the brand panel colour');
+  assert.ok(contrast(word[1], navy[1]) >= 4.5, `${word[1]} on ${navy[1]}`);
+  const token = (name) => new RegExp(`--dv-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css)?.[1];
+  assert.ok(contrast(token('ink'), '#ffffff') >= 4.5, 'ink on white');
+  assert.ok(contrast(token('muted'), '#ffffff') >= 4.5, 'muted text on white');
+  assert.ok(contrast(token('muted'), token('surface')) >= 4.5, 'muted text on the page surface');
+  assert.ok(contrast('#ffffff', token('violet')) >= 4.5, 'button text on violet');
+  assert.ok(contrast(token('violet-d'), '#ffffff') >= 4.5, 'link and outline button text on white');
+  assert.ok(contrast('#e6eef5', navy[1]) >= 4.5, 'brand panel copy on navy');
 });
 
-test('the theme layers tokens over keycloak.v2 and replaces no template or script (parent regression)', () => {
+test("only the shell template and one repaired template are overridden; forms and scripts stay Keycloak's own", () => {
   const css = read('resources/css/divalhr.css');
-  assert.doesNotMatch(css, /@import|url\(/, 'no extra stylesheet or asset is pulled in');
-  assert.match(css, /a:focus-visible,[\s\S]*outline: 3px solid/, 'focus outlines are kept');
-  const files = readdirSync(fileURLToPath(dir), { recursive: true });
-  assert.deepEqual(
-    files.filter((f) => /\.(ftl|js|html)$/u.test(String(f))),
-    [],
-    'no FreeMarker template, script or page is replaced',
+  assert.doesNotMatch(
+    css,
+    /@import|url\(\s*["']?https?:/,
+    'no extra stylesheet or remote asset is pulled in',
   );
+  assert.match(css, /a:focus-visible,[\s\S]*outline: 3px solid/, 'focus outlines are kept');
+  const files = readdirSync(fileURLToPath(dir), { recursive: true }).map(String);
+  assert.deepEqual(files.filter((f) => /\.(ftl|js|html)$/u.test(f)).sort(), [
+    'login-config-totp.ftl',
+    'template.ftl',
+  ]);
+  assert.deepEqual(
+    files.filter((f) => /\.js$/u.test(f)),
+    [],
+    'no script is replaced',
+  );
+});
+
+test('the shell template: labelled attempted-username, no realm display name, no environment wording (LAUNCH-003)', () => {
+  const tpl = read('template.ftl');
+  assert.match(
+    tpl,
+    /id="kc-attempted-username"[^>]*aria-label=/,
+    'the read-only username input has an accessible name',
+  );
+  assert.doesNotMatch(
+    tpl,
+    /displayName/,
+    'neither the header nor the title shows the realm display name',
+  );
+  assert.match(tpl, /<title>[\s\S]*?dvBrandName[\s\S]*?<\/title>/);
+  const all = [
+    tpl,
+    read('messages/messages_en.properties'),
+    read('messages/messages_fr.properties'),
+    read('theme.properties'),
+  ].join('\n');
+  assert.doesNotMatch(
+    all.replace(/^#.*$/gm, ''),
+    /development|test environment|synthetic|staging|sandbox|d\u00e9veloppement/i,
+  );
+});
+
+test('the Request access journey links the existing evaluation intake and enables no self-registration (LAUNCH-003)', () => {
+  const tpl = read('template.ftl');
+  assert.match(tpl, /id="dv-request-access" href="\$\{dvAccessUrl\}"/);
+  assert.match(read('theme.properties'), /^dvRequestAccessPath=\/evaluation\?intent=evaluation$/m);
+  assert.doesNotMatch(
+    tpl,
+    /url\.registrationUrl|realm\.registrationAllowed/,
+    'the shell never offers registration',
+  );
+  for (const locale of ['en', 'fr']) {
+    const m = messages(locale);
+    assert.ok(m.dvAccessCta && m.dvAccessInvitation && m.dvAccessEmployer, locale);
+  }
+  assert.match(messages('en').dvAccessInvitation, /invites you|invitation/);
+  assert.match(messages('fr').dvAccessInvitation, /invite|invitation/);
+});
+
+test('the TOTP set-up labels point at the real inputs (WCAG 1.3.1)', () => {
+  const tpl = read('login-config-totp.ftl');
+  assert.match(tpl, /for="totp"/);
+  assert.match(tpl, /for="userLabel"/);
+  assert.doesNotMatch(tpl, /form-vertical-name/);
 });

@@ -65,7 +65,9 @@ test('every script the deployment runs directly is executable in git (a lost mod
 test('test realm: TLS required, labelled, synthetic, no users or credentials but the service account', () => {
   assert.equal(realm.realm, 'divalhr-test');
   assert.equal(realm.sslRequired, 'all');
-  assert.match(realm.displayName, /TEST ENVIRONMENT/);
+  // Customer-facing wording carries no environment label; isolation is the realm name and the stack's guards.
+  assert.equal(realm.displayName, 'DivalHR');
+  assert.doesNotMatch(realm.displayName, /test|development|synthetic/i);
   const users = realm.users ?? [];
   assert.deepEqual(
     users.map((user) => user.username),
@@ -1162,6 +1164,7 @@ async function fakeRealmAdmin({ legacy = true, extraStep = false, bound = null }
     realm: {
       resetCredentialsFlow: 'reset credentials',
       loginTheme: legacy ? null : 'divalhr',
+      displayName: legacy ? 'DivalHR — TEST ENVIRONMENT (synthetic data only)' : 'DivalHR',
       resetPasswordAllowed: !legacy,
       actionTokenGeneratedByUserLifespan: legacy ? 300 : 900,
       smtpServer: { host: 'mailpit' },
@@ -1344,7 +1347,7 @@ test('LAUNCH-003: keycloak_realm_align.py copies, aligns and binds the reset flo
     assert.match(first.stdout, /reset-otp step: removed/);
     assert.match(
       first.stdout,
-      /realm settings: actionTokenGeneratedByUserLifespan, loginTheme, resetCredentialsFlow, resetPasswordAllowed set/,
+      /realm settings: actionTokenGeneratedByUserLifespan, displayName, loginTheme, resetCredentialsFlow, resetPasswordAllowed set/,
     );
     assert.match(first.stdout, /sign-in message en: set/);
     assert.match(first.stdout, /sign-in message fr: set/);
@@ -1364,6 +1367,7 @@ test('LAUNCH-003: keycloak_realm_align.py copies, aligns and binds the reset flo
     assert.ok(state.nestedRowsServed > 0, 'the fake served nested sub-flow rows, as Keycloak does');
     assert.equal(state.realm.resetCredentialsFlow, ALIGNED);
     assert.equal(state.realm.loginTheme, 'divalhr');
+    assert.equal(state.realm.displayName, 'DivalHR');
     assert.equal(state.realm.resetPasswordAllowed, true);
     assert.deepEqual(
       state.realm.smtpServer,
@@ -1987,6 +1991,8 @@ test('R253-2: the legacy realm fixture is the previous template: the current one
   const current = JSON.parse(JSON.stringify(realm));
   current.resetPasswordAllowed = false;
   delete current.loginTheme;
+  current.displayName = legacy.displayName;
+  current.smtpServer.fromDisplayName = legacy.smtpServer.fromDisplayName;
   delete current.actionTokenGeneratedByUserLifespan;
   delete current.localizationTexts.en.divalhrSignInFailed;
   delete current.localizationTexts.fr.divalhrSignInFailed;

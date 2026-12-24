@@ -94,8 +94,9 @@ export function ThemeChoice() {
 }
 
 /**
- * UI-001 (UI1-2): a non-dismissible, textual badge for every non-production environment. The
- * label comes only from the allow-listed value through fixed keys; production shows nothing.
+ * UI-001 (UI1-2): a non-dismissible, textual badge for every non-production environment, rendered
+ * only for DivalHR platform operators (internal identification; customers never see it, LAUNCH-003).
+ * The label comes only from the allow-listed value through fixed keys; production shows nothing.
  */
 export function EnvironmentBadge({ environment }: { environment: Environment }) {
   const { t } = useTranslation();

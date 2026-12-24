@@ -43,9 +43,10 @@ describe.each(['en', 'fr'] as const)('application shell (%s)', (locale) => {
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
     // UI-001: anonymous visitors get the public frame, without the signed-in navigation.
     expect(screen.queryByRole('navigation', { name: strings.nav.primary })).toBeNull();
-    expect(screen.getByTestId('environment-badge')).toHaveTextContent(
-      strings.shell.environment.development,
-    );
+    // LAUNCH-003: no customer-facing environment label, even in a non-production environment.
+    expect(screen.queryByTestId('environment-badge')).toBeNull();
+    expect(container.textContent).not.toContain(strings.shell.environment.development);
+    expect(document.documentElement.dataset.divalhrEnvironment).toBe('development');
     expect(container.textContent).not.toMatch(
       /\b(nav|auth|home|status|theme|locale|shell|roadmap)\.[a-z]/,
     );

@@ -6,6 +6,7 @@ import { useApi } from '../../app/ApiProvider';
 import { useAuth } from '../../auth/AuthProvider';
 import { useInstantText } from '../users/InvitationRow';
 import { readInvitationToken, stripFragment } from './invitationToken';
+import './invitation.css';
 
 type Step = 'inspect' | 'accept';
 type PageState =
@@ -170,70 +171,97 @@ export function AcceptInvitationPage() {
       : undefined;
 
   return (
-    <section aria-labelledby={`${ids}-title`} className="card" data-testid="invitation-page">
-      <h1 id={`${ids}-title`}>{t('invitation.title')}</h1>
-      <p role="status" className="visually-hidden" data-testid="announcer">
-        {resultKey ? t(resultKey) : ''}
-      </p>
-      {state.kind === 'working' && state.step === 'inspect' && (
-        <p className="muted">{t('invitation.checking')}</p>
-      )}
-      {state.kind === 'missing' && (
-        <>
-          <p>{t('invitation.missing')}</p>
-          <AlreadyHaveAccess />
-        </>
-      )}
-      {preview && (
-        <div data-testid="invitation-preview">
-          <p>{t('invitation.summary', { role: t(`invitation.roles.${preview.role}`) })}</p>
-          <p className="muted">{t('invitation.expires', { date: instant(preview.expiresAt) })}</p>
-          <p className="muted">{t('invitation.acceptHelp')}</p>
+    <div className="invite-layout">
+      <aside className="invite-brand" aria-label={t('invitation.brand.headline')}>
+        <div className="invite-brand__inner">
+          <p className="invite-brand__headline">{t('invitation.brand.headline')}</p>
+          <p className="invite-brand__lead">{t('invitation.brand.lead')}</p>
+          <ul className="invite-brand__points">
+            <li>{t('invitation.brand.point1')}</li>
+            <li>{t('invitation.brand.point2')}</li>
+            <li>{t('invitation.brand.point3')}</li>
+          </ul>
+          <img
+            className="invite-brand__illustration"
+            src="/auth-illustration.svg"
+            alt=""
+            width="520"
+            height="360"
+          />
         </div>
-      )}
-      <div ref={resultRef} tabIndex={-1} data-testid="invitation-result">
-        {state.kind === 'accepted' && (
+      </aside>
+      <section
+        aria-labelledby={`${ids}-title`}
+        className="card invite-card"
+        data-testid="invitation-page"
+      >
+        <h1 id={`${ids}-title`}>{t('invitation.title')}</h1>
+        <p role="status" className="visually-hidden" data-testid="announcer">
+          {resultKey ? t(resultKey) : ''}
+        </p>
+        {state.kind === 'working' && state.step === 'inspect' && (
+          <p className="muted">{t('invitation.checking')}</p>
+        )}
+        {state.kind === 'missing' && (
           <>
-            <p>{t('invitation.accepted')}</p>
-            <button type="button" className="button" onClick={() => void signIn('/')}>
-              {t('invitation.signIn')}
-            </button>
+            <p>{t('invitation.missing')}</p>
+            <AlreadyHaveAccess />
           </>
         )}
-        {state.kind === 'invalid' && <p className="error-summary">{t('invitation.invalid')}</p>}
-        {state.kind === 'cannotAccept' && (
-          <p className="error-summary">{t('invitation.cannotAccept')}</p>
-        )}
-        {(state.kind === 'invalid' || state.kind === 'cannotAccept') && <AlreadyHaveAccess />}
-        {state.kind === 'retryable' && (
-          <div className="error-summary">
-            <p>{t(state.messageKey)}</p>
-            <button
-              type="button"
-              className="button button--secondary"
-              onClick={() => {
-                const { step, token, preview: shown } = state;
-                if (step === 'accept') acceptWith(token, shown);
-                else setState({ kind: 'working', step, token, preview: shown });
-              }}
-            >
-              {t('invitation.retry')}
-            </button>
+        {preview && (
+          <div data-testid="invitation-preview">
+            <p>{t('invitation.summary', { role: t(`invitation.roles.${preview.role}`) })}</p>
+            <p className="muted">{t('invitation.expires', { date: instant(preview.expiresAt) })}</p>
+            <p className="muted">{t('invitation.acceptHelp')}</p>
           </div>
         )}
-      </div>
-      {(state.kind === 'ready' || (state.kind === 'working' && state.step === 'accept')) && (
-        <button
-          type="button"
-          className="button"
-          disabled={state.kind === 'working'}
-          onClick={() => {
-            if (state.kind === 'ready') acceptWith(state.token, state.preview);
-          }}
-        >
-          {state.kind === 'working' ? t('invitation.accepting') : t('invitation.accept')}
-        </button>
-      )}
-    </section>
+        <div ref={resultRef} tabIndex={-1} data-testid="invitation-result">
+          {state.kind === 'accepted' && (
+            <>
+              <p>{t('invitation.accepted')}</p>
+              <button type="button" className="button" onClick={() => void signIn('/')}>
+                {t('invitation.signIn')}
+              </button>
+            </>
+          )}
+          {state.kind === 'invalid' && <p className="error-summary">{t('invitation.invalid')}</p>}
+          {state.kind === 'cannotAccept' && (
+            <p className="error-summary">{t('invitation.cannotAccept')}</p>
+          )}
+          {(state.kind === 'invalid' || state.kind === 'cannotAccept') && <AlreadyHaveAccess />}
+          {state.kind === 'retryable' && (
+            <div className="error-summary">
+              <p>{t(state.messageKey)}</p>
+              <button
+                type="button"
+                className="button button--secondary"
+                onClick={() => {
+                  const { step, token, preview: shown } = state;
+                  if (step === 'accept') acceptWith(token, shown);
+                  else setState({ kind: 'working', step, token, preview: shown });
+                }}
+              >
+                {t('invitation.retry')}
+              </button>
+            </div>
+          )}
+        </div>
+        {(state.kind === 'ready' || (state.kind === 'working' && state.step === 'accept')) && (
+          <button
+            type="button"
+            className="button"
+            disabled={state.kind === 'working'}
+            onClick={() => {
+              if (state.kind === 'ready') acceptWith(state.token, state.preview);
+            }}
+          >
+            {state.kind === 'working' ? t('invitation.accepting') : t('invitation.accept')}
+          </button>
+        )}
+        <p className="muted invite-card__steps" data-testid="invitation-steps">
+          <strong>{t('invitation.brand.stepsTitle')}.</strong> {t('invitation.brand.steps')}
+        </p>
+      </section>
+    </div>
   );
 }

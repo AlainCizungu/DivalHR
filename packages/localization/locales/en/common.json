@@ -1272,7 +1272,16 @@
     "signIn": "Sign in",
     "cannotAccept": "This invitation cannot be accepted. Contact the administrator who invited you.",
     "alreadyHaveAccess": "Already activated your account? Sign in; if you forgot your password, use “Forgot your password?” on the sign-in page. Otherwise, ask your administrator for a new invitation.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "brand": {
+      "headline": "HR and payroll operations, in one place.",
+      "lead": "A secure workspace for employers, managers and employees.",
+      "point1": "Sign-in protected by multi-factor verification for administrators",
+      "point2": "Each organization’s data stays separate from every other’s",
+      "point3": "Available in English and French",
+      "stepsTitle": "How activation works",
+      "steps": "Accept your invitation, choose your password from the email we send you, then sign in. There is no public sign-up."
+    }
   },
   "firstAdmin": {
     "pageTitle": "Invite an organization’s first administrator",

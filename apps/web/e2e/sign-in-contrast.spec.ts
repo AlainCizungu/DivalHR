@@ -28,21 +28,28 @@ function ratio(a: number[], b: number[]): number {
 }
 
 async function expectReadable(page: Page, where: string) {
-  const header = page.locator('#kc-header-wrapper');
-  await expect(header, `${where}: the brand header is shown`).toBeVisible();
-  expect(((await header.textContent()) ?? '').trim(), `${where}: the header has text`).not.toBe('');
+  // The wordmark is shown once: on the navy brand panel from 961 px, in the top bar below that.
+  const header = page.locator('.dv-logo__word:visible').first();
+  await expect(header, `${where}: the brand wordmark is shown`).toBeVisible();
+  expect(((await header.textContent()) ?? '').trim(), `${where}: the wordmark has text`).not.toBe(
+    '',
+  );
   const colours = await page.evaluate(() => {
     const parse = (value: string) => (value.match(/\d+(\.\d+)?/gu) ?? []).slice(0, 3).map(Number);
-    const text = document.querySelector('#kc-header-wrapper');
-    const surface = document.querySelector('.pf-v5-c-login') ?? document.body;
+    const wide = window.innerWidth > 960;
+    const hex = getComputedStyle(document.documentElement).getPropertyValue('--dv-navy').trim();
+    const navy = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const visible = Array.from(document.querySelectorAll('.dv-logo__word')).find(
+      (el) => (el as HTMLElement).offsetParent !== null,
+    ) as Element;
     return {
-      text: parse(getComputedStyle(text as Element).color),
-      surface: parse(getComputedStyle(surface).backgroundColor),
+      text: parse(getComputedStyle(visible).color),
+      surface: wide ? navy : parse(getComputedStyle(document.body).backgroundColor),
     };
   });
   expect(
     ratio(colours.text, colours.surface),
-    `${where}: brand header ${colours.text.join(',')} on ${colours.surface.join(',')}`,
+    `${where}: brand wordmark ${colours.text.join(',')} on ${colours.surface.join(',')}`,
   ).toBeGreaterThanOrEqual(4.5);
 
   const results = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
