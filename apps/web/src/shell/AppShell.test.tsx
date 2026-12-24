@@ -208,7 +208,7 @@ describe('signed-in frame', () => {
   });
 });
 
-describe('environment badge (UI1-2)', () => {
+describe('environment badge (UI1-2, LAUNCH-003)', () => {
   it.each([
     ['development', 'en', en.shell.environment.development],
     ['test', 'en', en.shell.environment.test],
@@ -216,11 +216,27 @@ describe('environment badge (UI1-2)', () => {
     ['development', 'fr', fr.shell.environment.development],
     ['test', 'fr', fr.shell.environment.test],
     ['staging', 'fr', fr.shell.environment.staging],
-  ] as const)('labels %s in %s', async (environment, locale, label) => {
-    await renderShell(sessionWithRoles(['employee']), { environment, locale });
+  ] as const)('labels %s in %s for a platform operator', async (environment, locale, label) => {
+    await renderShell(sessionWithRoles(['platform-admin']), { environment, locale });
     const badge = screen.getByTestId('environment-badge');
     expect(badge).toHaveTextContent(label);
     expect(within(badge).queryByRole('button')).toBeNull();
+  });
+
+  it.each(['employee', 'tenant-admin'] as const)(
+    'shows customers (%s) no environment label, but keeps the hidden marker',
+    async (role) => {
+      await renderShell(sessionWithRoles([role]), { environment: 'test' });
+      expect(screen.queryByTestId('environment-badge')).toBeNull();
+      expect(document.body.textContent).not.toMatch(/test environment|environnement de test/i);
+      expect(document.documentElement.dataset.divalhrEnvironment).toBe('test');
+    },
+  );
+
+  it('shows an anonymous visitor no environment label on the public frame', async () => {
+    await renderShell({ kind: 'anonymous' }, { environment: 'test' });
+    expect(screen.queryByTestId('environment-badge')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/test environment|environnement de test/i);
   });
 
   it('shows nothing in production, signed in or not', async () => {

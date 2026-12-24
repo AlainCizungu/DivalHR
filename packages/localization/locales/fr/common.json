@@ -1272,7 +1272,16 @@
     "signIn": "Se connecter",
     "cannotAccept": "Cette invitation ne peut pas être acceptée. Contactez l’administrateur qui vous a invité.",
     "alreadyHaveAccess": "Votre compte est déjà activé ? Connectez-vous ; si vous avez oublié votre mot de passe, utilisez « Mot de passe oublié ? » sur la page de connexion. Sinon, demandez une nouvelle invitation à votre administrateur.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "brand": {
+      "headline": "La gestion RH et paie, en un seul endroit.",
+      "lead": "Un espace sécurisé pour les employeurs, les responsables et les employés.",
+      "point1": "Connexion protégée par une vérification multifacteur pour les administrateurs",
+      "point2": "Les données de chaque organisation restent séparées de celles des autres",
+      "point3": "Disponible en français et en anglais",
+      "stepsTitle": "Comment l’activation fonctionne",
+      "steps": "Acceptez votre invitation, choisissez votre mot de passe depuis le courriel que nous vous envoyons, puis connectez-vous. Il n’y a pas d’inscription publique."
+    }
   },
   "firstAdmin": {
     "pageTitle": "Inviter le premier administrateur d’une organisation",

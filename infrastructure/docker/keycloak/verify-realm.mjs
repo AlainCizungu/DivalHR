@@ -456,7 +456,7 @@ export const RULES = [
     'sign-in-theme-and-recovery',
     (s) =>
       s.realm.loginTheme === 'divalhr' &&
-      // LAUNCH-003: no environment wording in anything a customer sees (header, browser title, e-mails).
+      // LAUNCH-003: no environment wording in the name a customer sees (page header, browser title).
       typeof s.realm.displayName === 'string' &&
       s.realm.displayName.trim() !== '' &&
       !/development|test environment|synthetic|staging|sandbox/i.test(

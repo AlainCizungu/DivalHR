@@ -56,8 +56,10 @@ from keycloak_admin_setup import call, fail, read_env, token_for_retrying  # noq
 
 DEFAULT_REALM = "divalhr-test"
 THEME = "divalhr"
-# What customers see in the page header, the browser title and e-mails. Environment isolation lives in
-# the realm name, the stack and its guards, never in customer-facing wording.
+# What customers see in the page header and the browser title (and the realm name inside e-mail
+# texts). Environment isolation lives in the realm name, the stack and its guards, never in
+# customer-facing wording. The SMTP sender display name is NOT aligned here: that would mean
+# rewriting the realm's SMTP settings object, which this script never touches.
 DISPLAY_NAME = "DivalHR"
 ORIGINAL_FLOW = "reset credentials"
 ALIGNED_FLOW = "divalhr reset credentials"

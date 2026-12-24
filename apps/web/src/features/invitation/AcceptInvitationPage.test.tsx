@@ -168,6 +168,22 @@ describe.each(['en', 'fr'] as const)('invitation page (%s)', (locale) => {
     expect(screen.getByTestId('invitation-next-step')).toHaveTextContent(s.alreadyHaveAccess);
   });
 
+  it('shares the authentication design language and states invitation-only activation (LAUNCH-003)', async () => {
+    stubApi(() => ({ status: 404, body: problem('INVITATION_INVALID', 404) }));
+    const { container } = await openLink(locale);
+    expect(container.querySelector('.invite-brand')).not.toBeNull();
+    expect(screen.getByText(s.brand.headline)).toBeInTheDocument();
+    expect(screen.getByTestId('invitation-steps')).toHaveTextContent(s.brand.steps);
+    // No self-registration is offered and no environment wording appears.
+    expect(container.textContent).not.toMatch(/sign up|create an account|inscrivez-vous/i);
+    expect(container.textContent).not.toMatch(
+      /test environment|environnement de test|development/i,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('invitation-result')).toHaveTextContent(s.invalid);
+    });
+  });
+
   it('never calls the API without a well-formed token', async () => {
     const requests = stubApi(() => ({ status: 500 }));
     await openLink(locale, '#token=not-a-token');

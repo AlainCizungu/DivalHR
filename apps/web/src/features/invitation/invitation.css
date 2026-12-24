@@ -1,0 +1,120 @@
+/* LAUNCH-003: the invitation page shares the authentication design language of the Keycloak pages:
+   a navy brand panel beside a white card, violet actions. The panel is decoration and reassurance
+   only; it holds no control and is hidden below 961 px, where the top bar carries the brand. */
+.invite-layout {
+  --invite-navy: #071b2b;
+  --invite-violet: #5a3fd0;
+  --invite-violet-dark: #4b2fb8;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 0;
+  min-height: calc(100vh - 8rem);
+  margin-inline: calc(var(--dv-space-6, 1.5rem) * -1);
+}
+.invite-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem clamp(2rem, 5vw, 4rem);
+  color: #e6eef5;
+  background: radial-gradient(120% 90% at 0% 0%, #1b3a5a 0%, #0f2f4a 38%, var(--invite-navy) 100%);
+}
+.invite-brand__inner {
+  max-inline-size: 32rem;
+  inline-size: 100%;
+}
+.invite-brand__headline {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.75rem, 2.6vw, 2.5rem);
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+.invite-brand__lead {
+  margin: 0 0 1.5rem;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+.invite-brand__points {
+  list-style: none;
+  margin: 0 0 2rem;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+.invite-brand__points li {
+  position: relative;
+  padding-inline-start: 2rem;
+  line-height: 1.45;
+}
+.invite-brand__points li::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0.15rem;
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  border-radius: 50%;
+  background: #13b8a6
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.6 2.6L12 5.6' fill='none' stroke='%23071b2b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 80% no-repeat;
+}
+.invite-brand__illustration {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 28rem;
+  block-size: auto;
+}
+.invite-card.card {
+  align-self: center;
+  justify-self: center;
+  inline-size: min(100% - 2rem, 30rem);
+  padding: 2rem;
+  border-top: 4px solid var(--invite-violet);
+  border-radius: 14px;
+  box-shadow: 0 14px 40px rgba(7, 27, 43, 0.1);
+}
+.invite-card h1 {
+  margin-block: 0 1rem;
+  font-size: 1.75rem;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+.invite-card .button:not(.button--secondary) {
+  inline-size: 100%;
+  min-block-size: 3rem;
+  border-radius: 8px;
+  font-weight: 600;
+  background: var(--invite-violet);
+  border-color: var(--invite-violet);
+  color: #ffffff;
+}
+.invite-card .button:not(.button--secondary):hover:not(:disabled) {
+  background: var(--invite-violet-dark);
+  border-color: var(--invite-violet-dark);
+}
+.invite-card .button--secondary {
+  min-block-size: 3rem;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.invite-card__steps {
+  margin: 1.25rem 0 0;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--dv-color-border);
+}
+@media (max-width: 960px) {
+  .invite-layout {
+    display: block;
+    min-height: 0;
+    margin-inline: 0;
+  }
+  .invite-brand {
+    display: none;
+  }
+  .invite-card.card {
+    inline-size: 100%;
+    padding: 1.5rem 1.25rem;
+  }
+}

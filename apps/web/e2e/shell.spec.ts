@@ -77,7 +77,8 @@ test.describe('desktop', () => {
       'WhatsApp Business',
     ]);
     await expect(nav(page).getByRole('link', { name: 'System status' })).toHaveCount(0);
-    await expect(page.getByTestId('environment-badge')).toContainText('Development environment');
+    // LAUNCH-003: customers never see an environment label.
+    await expect(page.getByTestId('environment-badge')).toHaveCount(0);
     await expectAccessible(page);
 
     await nav(page).getByRole('link', { name: 'Employees', exact: true }).click();
@@ -188,6 +189,10 @@ test.describe('desktop', () => {
       'Statutory packs',
     ]);
     await expect(platform.getByTestId('home-card-status')).toBeVisible();
+    // Internal operator identification: only platform operators see the environment badge.
+    await expect(platform.getByTestId('environment-badge')).toContainText(
+      'Development environment',
+    );
     await expectAccessible(platform);
     await context.close();
   });
@@ -315,7 +320,7 @@ test.describe('reflow', () => {
       await expectNoHorizontalScroll(page);
       await signIn(page, USERS.employeeA, 'fr');
       await expectNoHorizontalScroll(page);
-      await expect(page.getByTestId('environment-badge')).toBeVisible();
+      await expect(page.getByTestId('environment-badge')).toHaveCount(0);
       await expectAccessible(page);
     });
   }

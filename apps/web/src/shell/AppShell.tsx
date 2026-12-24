@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, matchRoutes, useLocation } from 'react-router';
 import { ROUTES, type AppRoute } from '../app/routes';
@@ -58,22 +58,13 @@ function AuthButton() {
 }
 
 /** Anonymous visitors and the public flows (invitation, sign-in callback): no sidebar, no user menu. */
-function PublicFrame({
-  environment,
-  route,
-  children,
-}: {
-  environment: Environment;
-  route: AppRoute | null;
-  children: ReactNode;
-}) {
+function PublicFrame({ route, children }: { route: AppRoute | null; children: ReactNode }) {
   return (
     <div className="public-frame">
       <SkipLink />
       <header className="topbar topbar--public">
         <Brand />
         <span className="topbar__spacer" />
-        <EnvironmentBadge environment={environment} />
         <LanguageSwitcher />
         <ThemeSelect />
         <AuthButton />
@@ -102,7 +93,7 @@ function WorkspaceContext({ platformOnly }: { platformOnly: boolean }) {
 
 /**
  * UI-001 application shell (proposal §3–§6, Issue #53). The shell adds landmarks, navigation,
- * breadcrumbs, workspace context, the account menu and the environment badge; pages keep their own
+ * breadcrumbs, workspace context, the account menu and, for platform operators only, the environment badge; pages keep their own
  * h1 and content. Navigation shows only destinations the verified session's roles may open; the
  * route guards and the Core API remain the authority.
  */
@@ -130,16 +121,20 @@ export function AppShell({
   const activePath = activeItemPath(route?.path ?? null);
   const loading = session.kind === 'loading';
   const platformOnly = roles.length > 0 && roles.every((role) => role === 'platform-admin');
+  // Customers never see which environment they are in. Only DivalHR's own platform operators get the
+  // badge (internal operator identification); everyone else gets no label, anonymous or signed in.
+  const operator = roles.includes('platform-admin');
+
+  // A hidden, machine-readable marker for operators, scripts and support tooling. Not rendered.
+  useEffect(() => {
+    document.documentElement.dataset.divalhrEnvironment = environment;
+  }, [environment]);
 
   if (session.kind === 'anonymous' && route?.anonymousFrame === 'landing') {
     return <CommercialFrame>{children}</CommercialFrame>;
   }
   if (session.kind === 'anonymous' || route?.frame === 'public') {
-    return (
-      <PublicFrame environment={environment} route={route}>
-        {children}
-      </PublicFrame>
-    );
+    return <PublicFrame route={route}>{children}</PublicFrame>;
   }
 
   return (
@@ -177,7 +172,7 @@ export function AppShell({
             <WorkspaceContext platformOnly={platformOnly} />
           )}
           <span className="topbar__spacer" />
-          <EnvironmentBadge environment={environment} />
+          {operator && <EnvironmentBadge environment={environment} />}
           <LanguageSwitcher />
           <UserMenu />
         </header>
