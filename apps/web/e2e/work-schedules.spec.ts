@@ -189,6 +189,17 @@ async function fillSlot(
 
 let releaseSubject: () => void = () => undefined;
 
+/**
+ * axe at the top of the page: its target-size rule counts a control that the last interaction
+ * scrolled under the shell's sticky top bar as obscured. The whole page is still analysed.
+ */
+async function accessible(page: Page) {
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+  await expectAccessible(page);
+}
+
 test.describe.serial('MVP-050A and MVP-050B: site work schedules', () => {
   test.beforeAll(async () => {
     test.setTimeout(600_000);
@@ -294,7 +305,7 @@ test.describe.serial('MVP-050A and MVP-050B: site work schedules', () => {
     await expect(page.getByTestId('slot').nth(2).getByTestId('slot-overnight')).toHaveText(
       'Se termine le lendemain.',
     );
-    await expectAccessible(page);
+    await accessible(page);
     await noOverflow(page);
     await page.getByRole('button', { name: 'Afficher l’aperçu de l’horaire' }).click();
     const review = page.getByTestId('schedule-review');
@@ -303,7 +314,7 @@ test.describe.serial('MVP-050A and MVP-050B: site work schedules', () => {
       review.getByTestId('review-slot').filter({ hasText: 'dans cet horaire' }),
     ).toHaveCount(1);
     await expect(review.getByRole('button', { name: 'Confirmer et publier' })).toBeDisabled();
-    await expectAccessible(page);
+    await accessible(page);
 
     // Back to editing: remove the conflicting copy and preview again.
     await page.getByRole('button', { name: 'Revenir à la saisie' }).click();
@@ -319,7 +330,7 @@ test.describe.serial('MVP-050A and MVP-050B: site work schedules', () => {
     await expect(review.getByTestId('review-timezone')).toHaveText(
       `Heures locales du site, fuseau horaire ${SITE_ZONE}.`,
     );
-    await expectAccessible(page);
+    await accessible(page);
     await noOverflow(page);
     await review.getByRole('button', { name: 'Confirmer et publier' }).click();
     await expect(page.getByTestId('announcer')).toContainText('Horaire publié');
@@ -331,7 +342,7 @@ test.describe.serial('MVP-050A and MVP-050B: site work schedules', () => {
     await detail.getByLabel('Créneaux non couverts seulement').check();
     await expect(detail.getByTestId('detail-slot')).toHaveCount(1);
     await expect(detail.getByTestId('detail-slot')).toContainText(NIGHT_FR);
-    await expectAccessible(page);
+    await accessible(page);
     await clean(page);
 
     // In English: the list's totals and the uncovered filter.
@@ -346,7 +357,7 @@ test.describe.serial('MVP-050A and MVP-050B: site work schedules', () => {
     await detail.getByLabel('Uncovered slots only').check();
     await expect(detail.getByTestId('detail-slot')).toHaveCount(1);
     await expect(detail.getByTestId('detail-slot')).toContainText(NIGHT_EN);
-    await expectAccessible(page);
+    await accessible(page);
     await clean(page);
   });
 
@@ -368,12 +379,12 @@ test.describe.serial('MVP-050A and MVP-050B: site work schedules', () => {
     await expect(shifts.getByTestId('my-shift-time')).toContainText('8:00');
     await expect(page.getByRole('main')).not.toContainText(NIGHT_FR);
     await expect(page.getByRole('main')).not.toContainText(BEN_FAMILY);
-    await expectAccessible(page);
+    await accessible(page);
     await noOverflow(page);
     await page.getByRole('button', { name: 'English', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'My schedule' })).toBeVisible();
     await expect(shifts.getByTestId('my-shift-label')).toHaveText(DAY_EN);
-    await expectAccessible(page);
+    await accessible(page);
     await clean(page);
 
     const context = await browser.newContext({ locale: 'fr-FR' });
@@ -432,7 +443,7 @@ test.describe.serial('MVP-050A and MVP-050B: site work schedules', () => {
     await picker.getByRole('button', { name: 'Search', exact: true }).click();
     await picker.getByRole('button', { name: new RegExp(`\\(${BEN_NUMBER}\\)$`, 'u') }).click();
     await builder.getByLabel('Reason for the replacement').fill('Inventory recount');
-    await expectAccessible(page);
+    await accessible(page);
     await noOverflow(page);
     await builder.getByRole('button', { name: 'Preview the schedule' }).click();
     const review = page.getByTestId('schedule-review');
@@ -441,7 +452,7 @@ test.describe.serial('MVP-050A and MVP-050B: site work schedules', () => {
     await expect(review.getByTestId('review-slot')).toHaveCount(2);
     await expect(review.getByTestId('review-slot').nth(0)).toContainText(BEN_FAMILY);
     await expect(review.getByTestId('review-reason')).toHaveText('Reason: Inventory recount');
-    await expectAccessible(page);
+    await accessible(page);
     await noOverflow(page);
     await review.getByRole('button', { name: 'Confirm the replacement' }).click();
     await expect(page.getByTestId('announcer')).toContainText('Schedule replaced');
@@ -453,7 +464,7 @@ test.describe.serial('MVP-050A and MVP-050B: site work schedules', () => {
     await expect(detail.getByTestId('detail-reason')).toHaveText('Reason: Inventory recount');
     await expect(detail.getByTestId('detail-actions')).toHaveCount(0);
     await expect(detail.getByTestId('view-successor')).toBeVisible();
-    await expectAccessible(page);
+    await accessible(page);
     await page.getByTestId('status-filter').selectOption('REPLACED');
     await expect(
       page
@@ -486,7 +497,7 @@ test.describe.serial('MVP-050A and MVP-050B: site work schedules', () => {
     await signIn(page, [ANA_EMAIL, PASSWORD], 'fr', undefined);
     await primaryNav(page).getByRole('link', { name: 'Mon horaire', exact: true }).click();
     await expect(page.getByTestId('my-schedule-empty')).toBeVisible();
-    await expectAccessible(page);
+    await accessible(page);
 
     const context = await browser.newContext({ locale: 'fr-FR' });
     const other = await context.newPage();
@@ -496,11 +507,11 @@ test.describe.serial('MVP-050A and MVP-050B: site work schedules', () => {
     await expect(shifts).toHaveCount(1);
     await expect(shifts.getByTestId('my-shift-label')).toHaveText(DAY_FR);
     await expect(other.getByRole('main')).not.toContainText(ANA_FAMILY);
-    await expectAccessible(other);
+    await accessible(other);
     await other.getByRole('button', { name: 'English', exact: true }).click();
     await expect(shifts.getByTestId('my-shift-label')).toHaveText(DAY_EN);
     await expect(other.getByRole('main')).not.toContainText('Inventory');
-    await expectAccessible(other);
+    await accessible(other);
     await noOverflow(other);
     await clean(other);
     await context.close();
@@ -532,14 +543,14 @@ test.describe.serial('MVP-050A and MVP-050B: site work schedules', () => {
     await expect(panel.getByTestId('cancel-reason')).toHaveText(
       'Motif : Fermeture exceptionnelle du magasin',
     );
-    await expectAccessible(page);
+    await accessible(page);
     await noOverflow(page);
     await panel.getByRole('button', { name: 'Confirmer l’annulation' }).click();
     await expect(page.getByTestId('announcer')).toContainText('Horaire annulé');
     await expect(detail.getByTestId('detail-status-badge')).toHaveText('Annulé');
     await expect(detail.getByTestId('detail-changed')).toContainText('Annulé le');
     await expect(detail.getByTestId('detail-actions')).toHaveCount(0);
-    await expectAccessible(page);
+    await accessible(page);
     await clean(page);
 
     const context = await browser.newContext({ locale: 'fr-FR' });
