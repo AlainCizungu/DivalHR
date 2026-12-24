@@ -86,7 +86,13 @@ test('en 1280px: Request access opens the existing evaluation intake', async ({ 
 
 test('the language switch keeps the page branded and changes the texts', async ({ page }) => {
   await openSignIn(page, 'en', 1280);
-  await page.getByTestId('auth-language').selectOption({ label: 'Français' });
+  // The option labels carry whitespace and the language name in its own tongue; pick by its link.
+  const french = await page
+    .getByTestId('auth-language')
+    .locator('option[value*="kc_locale=fr"]')
+    .getAttribute('value');
+  expect(french).not.toBeNull();
+  await page.getByTestId('auth-language').selectOption(french ?? '');
   await expect(page.locator('#dv-request-access')).toHaveText("Demander l'accès");
   await expect(page.locator('.dv-logo__word:visible').first()).toHaveText('DivalHR');
 });

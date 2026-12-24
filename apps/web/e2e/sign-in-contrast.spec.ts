@@ -36,7 +36,6 @@ async function expectReadable(page: Page, where: string) {
   );
   const colours = await page.evaluate(() => {
     const parse = (value: string) => (value.match(/\d+(\.\d+)?/gu) ?? []).slice(0, 3).map(Number);
-    const text = document.querySelector('.dv-logo__word:not([hidden])') as Element;
     const wide = window.innerWidth > 960;
     const hex = getComputedStyle(document.documentElement).getPropertyValue('--dv-navy').trim();
     const navy = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -44,7 +43,7 @@ async function expectReadable(page: Page, where: string) {
       (el) => (el as HTMLElement).offsetParent !== null,
     ) as Element;
     return {
-      text: parse(getComputedStyle(visible ?? text).color),
+      text: parse(getComputedStyle(visible).color),
       surface: wide ? navy : parse(getComputedStyle(document.body).backgroundColor),
     };
   });
