@@ -7,6 +7,7 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -34,6 +35,62 @@ public final class EventPrivacy {
   static final Set<String> CREDENTIAL_EVENTS =
       Set.of(
           "RESET_PASSWORD", "UPDATE_PASSWORD", "UPDATE_TOTP", "REMOVE_TOTP", "REMOVE_CREDENTIAL");
+
+  /**
+   * Keycloak's own error codes; anything else a request could provoke is logged as {@code other}.
+   */
+  static final Set<String> KNOWN_ERRORS =
+      Set.of(
+          "access_denied",
+          "client_disabled",
+          "client_not_found",
+          "expired_code",
+          "invalid_client",
+          "invalid_client_credentials",
+          "invalid_code",
+          "invalid_grant",
+          "invalid_redirect_uri",
+          "invalid_request",
+          "invalid_scope",
+          "invalid_token",
+          "invalid_user_credentials",
+          "not_allowed",
+          "password_missing",
+          "reset_credential_not_allowed",
+          "user_disabled",
+          "user_not_found",
+          "user_temporarily_disabled",
+          "username_missing");
+
+  /** Exact values for each logged protocol detail; any other value is logged as {@code other}. */
+  static final Map<String, Set<String>> KNOWN_DETAIL_VALUES =
+      Map.of(
+          "auth_method", Set.of("openid-connect", "saml", "docker-v2"),
+          "auth_type", Set.of("code", "implicit", "hybrid", "client-credentials"),
+          "grant_type",
+              Set.of(
+                  "authorization_code",
+                  "refresh_token",
+                  "password",
+                  "client_credentials",
+                  "urn:ietf:params:oauth:grant-type:token-exchange",
+                  "urn:ietf:params:oauth:grant-type:device_code",
+                  "urn:openid:params:grant-type:ciba"),
+          "response_mode",
+              Set.of(
+                  "query",
+                  "fragment",
+                  "form_post",
+                  "query.jwt",
+                  "fragment.jwt",
+                  "form_post.jwt",
+                  "jwt"));
+
+  private static final Set<String> RESPONSE_TYPE_PARTS =
+      Set.of("code", "token", "id_token", "none");
+  private static final Pattern UUID_FORM =
+      Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+  private static final Pattern ENUM_NAME = Pattern.compile("[A-Z][A-Z0-9_]{0,63}");
 
   private static final Pattern IPV4 =
       Pattern.compile("(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})");
@@ -171,8 +228,10 @@ public final class EventPrivacy {
    * @param userId internal user ID when one is known
    * @param ipAddress the client address
    * @param error error code, if any
-   * @param details the event details; only {@link #DETAIL_ALLOW_LIST} keys are read, plus the
-   *     presence of {@code selected_credential_id}
+   * @param details the event details; only {@link #DETAIL_ALLOW_LIST} keys are read, each against a
+   *     fixed list of values, plus the presence of {@code selected_credential_id}
+   * @param clientExists whether the realm has a client with the given ID; an unknown client ID is
+   *     logged as {@code unknown}, never as the request named it
    * @return the line without a level or timestamp
    */
   public String userEvent(
@@ -182,13 +241,14 @@ public final class EventPrivacy {
       String userId,
       String ipAddress,
       String error,
-      Map<String, String> details) {
+      Map<String, String> details,
+      Predicate<String> clientExists) {
     StringBuilder line = new StringBuilder(160);
-    pair(line, "type", token(type));
+    pair(line, "type", enumName(type));
     pair(line, "realm", token(realmName));
-    pair(line, "clientId", token(clientId));
-    pair(line, "error", token(error));
-    pair(line, "userId", token(userId));
+    pair(line, "clientId", knownClient(clientId, clientExists));
+    pair(line, "error", errorCode(error));
+    pair(line, "userId", internalId(userId));
     pair(line, "ipNetwork", network(ipAddress));
     pair(line, "ipRef", reference(ipAddress));
     if (details != null) {
@@ -201,7 +261,7 @@ public final class EventPrivacy {
       for (String name : DETAIL_ALLOW_LIST.stream().sorted().toList()) {
         String value = details.get(name);
         if (value != null) {
-          pair(line, name, token(value));
+          pair(line, name, detailValue(name, value));
         }
       }
     }
@@ -219,6 +279,7 @@ public final class EventPrivacy {
    * @param authUserId the internal ID of the acting user, if any
    * @param ipAddress the actor's address
    * @param error error code, if any
+   * @param clientExists whether the acting client exists in its realm
    * @return the line without a level or timestamp
    */
   public String adminEvent(
@@ -228,17 +289,68 @@ public final class EventPrivacy {
       String authClientId,
       String authUserId,
       String ipAddress,
-      String error) {
+      String error,
+      Predicate<String> clientExists) {
     StringBuilder line = new StringBuilder(160);
-    pair(line, "adminOperation", token(operation));
-    pair(line, "resourceType", token(resourceType));
+    pair(line, "adminOperation", enumName(operation));
+    pair(line, "resourceType", enumName(resourceType));
     pair(line, "realm", token(realmName));
-    pair(line, "clientId", token(authClientId));
-    pair(line, "userId", token(authUserId));
-    pair(line, "error", token(error));
+    pair(line, "clientId", knownClient(authClientId, clientExists));
+    pair(line, "userId", internalId(authUserId));
+    pair(line, "error", errorCode(error));
     pair(line, "ipNetwork", network(ipAddress));
     pair(line, "ipRef", reference(ipAddress));
     return line.toString().trim();
+  }
+
+  /** A Keycloak error code from the fixed list, {@code none} when absent, else {@code other}. */
+  static String errorCode(String error) {
+    if (error == null || error.isEmpty()) {
+      return "none";
+    }
+    return KNOWN_ERRORS.contains(error) ? error : "other";
+  }
+
+  /** An event type or operation name: an upper-case enum name or {@code other}. */
+  static String enumName(String name) {
+    if (name == null || name.isEmpty()) {
+      return "none";
+    }
+    return ENUM_NAME.matcher(name).matches() ? name : "other";
+  }
+
+  /** An internal user ID in UUID form, {@code none} when absent, else {@code other}. */
+  static String internalId(String id) {
+    if (id == null || id.isEmpty()) {
+      return "none";
+    }
+    return UUID_FORM.matcher(id).matches() ? id : "other";
+  }
+
+  /** The client ID only when the realm really has that client; a request can name anything. */
+  static String knownClient(String clientId, Predicate<String> exists) {
+    if (clientId == null || clientId.isEmpty()) {
+      return "none";
+    }
+    try {
+      return exists != null && exists.test(clientId) ? token(clientId) : "unknown";
+    } catch (RuntimeException unavailable) {
+      return "unknown";
+    }
+  }
+
+  /** A protocol detail value from its fixed list, else {@code other}. */
+  static String detailValue(String name, String value) {
+    if ("response_type".equals(name)) {
+      for (String part : value.split("[ +]", -1)) {
+        if (!RESPONSE_TYPE_PARTS.contains(part)) {
+          return "other";
+        }
+      }
+      return value.replace('+', ' ');
+    }
+    Set<String> allowed = KNOWN_DETAIL_VALUES.get(name);
+    return allowed != null && allowed.contains(value) ? value : "other";
   }
 
   private static void pair(StringBuilder line, String name, String value) {

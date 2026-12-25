@@ -32,6 +32,7 @@ import {
 import { TOTP_SEEDS, totp } from './credentials.ts';
 import globalSetup from './global-setup.ts';
 import { check, scanText, seedCodes, textsOf } from './hygiene.ts';
+import { checkEmission } from './log-emission.ts';
 import { LOG_PROBES } from './log-probes.ts';
 import { MAX_ATTEMPTS, retryAfterSeconds, retryOn429 } from './rate-limit.ts';
 import { acquireStatutoryPackLock } from './statutory-pack-lock.ts';
@@ -242,6 +243,8 @@ void describe('hygiene check (A75-3)', () => {
       LOG_PROBES.wrongPassword,
       LOG_PROBES.unknownUser,
       LOG_PROBES.resetAddress,
+      LOG_PROBES.clientCanary,
+      LOG_PROBES.protocolCanary,
     ]) {
       assert.deepEqual(kinds(composeLog, `request body ${probe}`), [
         'privacy probe value in a log',
@@ -814,5 +817,50 @@ void describe('statutory pack lock', () => {
     });
     release();
     assert.equal(existsSync(dir), false);
+  });
+});
+
+void describe('log emission check (LAUNCH-003 event-log privacy)', () => {
+  const line = (rest: string, level = 'WARN') =>
+    `keycloak-1  | 2026-12-25 10:00:00,000 ${level}  [divalhr.security.events] (executor-thread-1) ${rest}`;
+  const good = [
+    line(
+      'type="LOGIN_ERROR" realm="divalhr-dev" clientId="divalhr-web" error="user_not_found" userId="none" ipNetwork="172.18.0.0/24" ipRef="6fc93586756a" auth_method="openid-connect" auth_type="code"',
+    ),
+    line(
+      'type="RESET_PASSWORD_ERROR" realm="divalhr-dev" clientId="divalhr-web" error="user_not_found" userId="none" ipNetwork="172.18.0.0/24" ipRef="6fc93586756a"',
+    ),
+    line(
+      'type="LOGIN_ERROR" realm="divalhr-dev" clientId="unknown" error="client_not_found" userId="none" ipNetwork="172.18.0.0/24" ipRef="6fc93586756a"',
+    ),
+  ].join('\n');
+
+  void it('passes when failure events are logged in the allowed shape', () => {
+    assert.deepEqual(checkEmission(good), { failures: [], lines: 3 });
+  });
+
+  void it('fails when the listener is silent, so a missing listener cannot look private', () => {
+    const result = checkEmission('keycloak-1  | nothing here');
+    assert.equal(result.lines, 0);
+    assert.equal(result.failures.length, 3);
+  });
+
+  void it('fails on an unexpected field, a leaked address or the stock listener', () => {
+    const extra = (rest: string) => checkEmission(`${good}\n${line(rest)}`).failures;
+    assert.deepEqual(extra('type="LOGIN_ERROR" username="jane@example.test"'), [
+      'unexpected field username',
+    ]);
+    assert.deepEqual(extra('type="LOGIN_ERROR" ipNetwork="203.0.113.77"'), [
+      'field ipNetwork has an unexpected shape',
+    ]);
+    assert.deepEqual(extra('type="LOGIN_ERROR" clientId="a b"'), [
+      'field clientId has an unexpected shape',
+    ]);
+    assert.deepEqual(
+      checkEmission(
+        `${good}\nkeycloak-1  | WARN  [org.keycloak.events] (t) type="LOGIN_ERROR", realmId="x"`,
+      ).failures,
+      ["Keycloak's stock event listener is still writing"],
+    );
   });
 });

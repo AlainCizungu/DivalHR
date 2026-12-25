@@ -24,8 +24,8 @@ idempotently, on every deployment. The end state is:
 7. login and reset events go to the log through the `divalhr-security-events` listener, which
    replaces `jboss-logging` (that one logs attempted e-mail addresses, exact client IPs and
    authorization code IDs), and the stored login-event table is off. The listener must be installed
-   (the image carries it): the script checks the server info first and otherwise stops, so
-   monitoring is never silenced. Other listeners are kept. Stored events are not deleted; they age
+   (the image carries it): the script checks the server info before its first write, even when
+   the realm is already aligned, and otherwise stops, so monitoring is never silenced. Other listeners are kept. Stored events are not deleted; they age
    out at the realm's expiry.
 
 Keycloak refuses to add or remove steps in a built-in flow, which is what the imported flows are.
@@ -333,6 +333,13 @@ def main() -> None:
     status, current, _ = call("GET", realm, token)
     if status != 200 or not isinstance(current, dict) or not current.get("resetCredentialsFlow"):
         fail(f"reading the realm returned {status}")
+    # Before any write, and whether or not the realm already lists it: a realm that names a listener
+    # the running server lacks logs nothing at all, and the image that carries it must come first.
+    if not listener_installed(realm, token):
+        fail(
+            f"the running Keycloak does not provide the '{EVENT_LISTENER}' event listener; "
+            "deploy the image that carries it first, then run this again (nothing was changed)"
+        )
     flow = ensure_flow(realm, token, current["resetCredentialsFlow"])
     if stop_before_bind:
         print("stopped before binding: the verified flow is not bound and reset by e-mail is unchanged")
@@ -354,12 +361,6 @@ def main() -> None:
         wanted["displayNameHtml"] = ""
     listeners = aligned_listeners(current.get("eventsListeners"))
     if listeners != (current.get("eventsListeners") or []) or current.get("eventsEnabled") is not False:
-        # Never switch to a listener the server does not provide: that would silence monitoring.
-        if not listener_installed(realm, token):
-            fail(
-                f"the running Keycloak does not provide the '{EVENT_LISTENER}' event listener; "
-                "deploy the image that carries it first, then run this again (nothing else was changed)"
-            )
         wanted["eventsListeners"] = listeners
         wanted["eventsEnabled"] = False
     if current.get("resetPasswordAllowed") is not True:

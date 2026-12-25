@@ -139,6 +139,8 @@ export function scanText(file: string, text: string, codes: Set<string>): Findin
       LOG_PROBES.wrongPassword,
       LOG_PROBES.unknownUser,
       LOG_PROBES.resetAddress,
+      LOG_PROBES.clientCanary,
+      LOG_PROBES.protocolCanary,
     ]) {
       if (text.includes(probe)) findings.push({ file, kind: 'privacy probe value in a log' });
     }

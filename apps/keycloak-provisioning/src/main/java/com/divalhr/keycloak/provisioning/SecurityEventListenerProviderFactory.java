@@ -22,17 +22,17 @@ public final class SecurityEventListenerProviderFactory implements EventListener
   /** The log category of the lines; separate from Keycloak's own {@code org.keycloak.events}. */
   public static final String CATEGORY = "divalhr.security.events";
 
-  private SecurityEventListenerProvider provider;
+  private EventPrivacy privacy;
 
   @Override
   public EventListenerProvider create(KeycloakSession session) {
-    return provider;
+    return new SecurityEventListenerProvider(Logger.getLogger(CATEGORY), privacy, session);
   }
 
   @Override
   public void init(Config.Scope scope) {
     VersionGuard.require(VersionGuard.builtFor(), Version.VERSION);
-    provider = new SecurityEventListenerProvider(Logger.getLogger(CATEGORY), new EventPrivacy());
+    privacy = new EventPrivacy();
   }
 
   @Override

@@ -2019,6 +2019,25 @@ test('LAUNCH-003: keycloak_realm_align.py never switches the event listener to o
     assert.deepEqual(fake.state.realm.eventsListeners, ['jboss-logging']);
     assert.equal(fake.state.realm.eventsEnabled, true);
     assert.equal(fake.state.realm.resetPasswordAllowed, false, 'nothing was bound or enabled');
+    assert.deepEqual(writes(fake), [], 'the check comes before the first write of any kind');
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('LAUNCH-003: keycloak_realm_align.py checks the listener even when the realm is already aligned', async () => {
+  const fake = await fakeRealmAdmin({ legacy: false });
+  try {
+    const dir = aiSecrets(null);
+    assert.equal((await runAsync('python3', [ALIGN, fake.base, dir])).status, 0);
+    fake.state.log.length = 0;
+    fake.state.listenerMissing = true;
+    for (const extra of [[], ['--stop-before-bind']]) {
+      const run = await runAsync('python3', [ALIGN, fake.base, dir, ...extra]);
+      assert.notEqual(run.status, 0, extra.join(' '));
+      assert.match(run.stdout + run.stderr, /does not provide the 'divalhr-security-events'/);
+    }
+    assert.deepEqual(writes(fake), [], 'no write of any kind when the listener is missing');
   } finally {
     fake.server.close();
   }

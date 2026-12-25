@@ -350,7 +350,7 @@ protocol facts `auth_method`, `auth_type`, `grant_type`, `response_type`, `respo
 `secondFactor="true"` marks a failed one-time code. Failures and lock-outs are WARN; password and
 authenticator changes (`RESET_PASSWORD`, `UPDATE_PASSWORD`, `UPDATE_TOTP`, `REMOVE_TOTP`,
 `REMOVE_CREDENTIAL`) and administrative events are INFO, the latter without paths or representations.
-Values are reduced to a safe character set so a request cannot forge a log line. The realm's
+Nothing a request supplies is logged as sent: a client ID is logged only when the realm has that client (otherwise `unknown`), error codes and protocol values only when they are on a fixed list (otherwise `other`), user IDs only in UUID form, and event types as enum names. Remaining text is reduced to a safe character set so a request cannot forge a log line. The e2e job proves both halves: `hygiene.ts` finds no canary value in any log, and `log-emission.ts` finds the failure events actually logged. The realm's
 `eventsEnabled` is off: the stored event table would keep the same personal data in the database.
 Brute-force protection does not depend on events and is unchanged. Existing stored events age out at
 the realm's `eventsExpiration` (7 days); nothing is deleted.

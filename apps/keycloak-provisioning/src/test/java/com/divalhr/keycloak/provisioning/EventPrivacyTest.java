@@ -3,11 +3,15 @@ package com.divalhr.keycloak.provisioning;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Map;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 
 class EventPrivacyTest {
 
   private static final byte[] KEY = keyOf(1);
+  private static final Predicate<String> KNOWN_CLIENTS =
+      id -> id.equals("divalhr-web") || id.equals("admin-cli");
+  private static final String CANARY = "canary.person@example.test";
 
   /** A fixed 32-byte test key built from a seed; not a literal that looks like a secret. */
   private static byte[] keyOf(int seed) {
@@ -97,7 +101,8 @@ class EventPrivacyTest {
                 "redirect_uri", "https://app.example.test/callback?token=s3cret",
                 "selected_credential_id", "cred-1",
                 "auth_method", "openid-connect",
-                "auth_type", "code"));
+                "auth_type", "code"),
+            KNOWN_CLIENTS);
     assertThat(line)
         .contains("type=\"LOGIN_ERROR\"", "realm=\"divalhr-test\"", "clientId=\"divalhr-web\"")
         .contains("error=\"invalid_user_credentials\"", "ipNetwork=\"203.0.113.0/24\"")
@@ -110,7 +115,7 @@ class EventPrivacyTest {
   void anAnonymousFailureHasNoUserAndStillHasANetwork() {
     String line =
         new EventPrivacy(KEY)
-            .userEvent("LOGIN_ERROR", "r", null, null, null, "user_not_found", null);
+            .userEvent("LOGIN_ERROR", "r", null, null, null, "user_not_found", null, KNOWN_CLIENTS);
     assertThat(line)
         .contains("userId=\"none\"", "clientId=\"none\"", "ipNetwork=\"unknown\"", "ipRef=\"none\"")
         .doesNotContain("secondFactor");
@@ -125,12 +130,92 @@ class EventPrivacyTest {
                 "USER_CREDENTIAL",
                 "divalhr-test",
                 "admin-cli",
-                "u-1",
+                "6d0e7f3a-5b1c-4e2a-9f10-0000000000e2",
                 "2001:db8:1::5",
-                null);
+                null,
+                KNOWN_CLIENTS);
     assertThat(line)
         .contains("adminOperation=\"DELETE\"", "resourceType=\"USER_CREDENTIAL\"")
         .contains("ipNetwork=\"2001:db8:1::/48\"")
         .doesNotContain("2001:db8:1::5");
+  }
+
+  @Test
+  void sensitiveCanariesInEveryPermittedFieldAreNeverLogged() {
+    String line =
+        new EventPrivacy(KEY)
+            .userEvent(
+                "LOGIN_ERROR",
+                "divalhr-test",
+                CANARY,
+                CANARY,
+                "203.0.113.77",
+                CANARY,
+                Map.of(
+                    "auth_method", CANARY,
+                    "auth_type", CANARY,
+                    "grant_type", CANARY,
+                    "response_type", CANARY,
+                    "response_mode", CANARY),
+                KNOWN_CLIENTS);
+    assertThat(line)
+        .doesNotContain("canary", "person", "example.test", "@")
+        .contains("clientId=\"unknown\"", "error=\"other\"", "userId=\"other\"")
+        .contains("auth_method=\"other\"", "auth_type=\"other\"", "grant_type=\"other\"")
+        .contains("response_type=\"other\"", "response_mode=\"other\"");
+  }
+
+  @Test
+  void aCanaryEventTypeOrAdminFieldIsReducedToAPlaceholder() {
+    EventPrivacy privacy = new EventPrivacy(KEY);
+    String user = privacy.userEvent(CANARY, "r", null, null, null, null, null, KNOWN_CLIENTS);
+    String admin =
+        privacy.adminEvent(
+            CANARY, CANARY, "r", CANARY, CANARY, "203.0.113.77", CANARY, KNOWN_CLIENTS);
+    assertThat(user).contains("type=\"other\"").doesNotContain("canary", "@");
+    assertThat(admin)
+        .contains("adminOperation=\"other\"", "resourceType=\"other\"", "clientId=\"unknown\"")
+        .contains("userId=\"other\"", "error=\"other\"")
+        .doesNotContain("canary", "@", "203.0.113.77");
+  }
+
+  @Test
+  void aClientThatTheRealmLooksUpWithAnExceptionIsUnknown() {
+    String line =
+        new EventPrivacy(KEY)
+            .userEvent(
+                "LOGIN_ERROR",
+                "r",
+                "divalhr-web",
+                null,
+                null,
+                "client_not_found",
+                null,
+                id -> {
+                  throw new IllegalStateException("lookup failed");
+                });
+    assertThat(line).contains("clientId=\"unknown\"", "error=\"client_not_found\"");
+  }
+
+  @Test
+  void onlyTheListedProtocolValuesAreKept() {
+    assertThat(EventPrivacy.detailValue("response_type", "code")).isEqualTo("code");
+    assertThat(EventPrivacy.detailValue("response_type", "code id_token"))
+        .isEqualTo("code id_token");
+    assertThat(EventPrivacy.detailValue("response_type", "code+token")).isEqualTo("code token");
+    assertThat(EventPrivacy.detailValue("response_type", "code " + CANARY)).isEqualTo("other");
+    assertThat(EventPrivacy.detailValue("response_type", "code  token")).isEqualTo("other");
+    assertThat(EventPrivacy.detailValue("grant_type", "authorization_code"))
+        .isEqualTo("authorization_code");
+    assertThat(EventPrivacy.detailValue("grant_type", "Authorization_Code")).isEqualTo("other");
+    assertThat(EventPrivacy.detailValue("response_mode", "form_post")).isEqualTo("form_post");
+    assertThat(EventPrivacy.detailValue("auth_method", "ldap")).isEqualTo("other");
+    assertThat(EventPrivacy.errorCode("user_not_found")).isEqualTo("user_not_found");
+    assertThat(EventPrivacy.errorCode(null)).isEqualTo("none");
+    assertThat(EventPrivacy.errorCode("user_not_found " + CANARY)).isEqualTo("other");
+    assertThat(EventPrivacy.internalId("6d0e7f3a-5b1c-4e2a-9f10-0000000000e1"))
+        .isEqualTo("6d0e7f3a-5b1c-4e2a-9f10-0000000000e1");
+    assertThat(EventPrivacy.internalId("6D0E7F3A-5B1C-4E2A-9F10-0000000000E1")).isEqualTo("other");
+    assertThat(EventPrivacy.internalId(CANARY)).isEqualTo("other");
   }
 }
