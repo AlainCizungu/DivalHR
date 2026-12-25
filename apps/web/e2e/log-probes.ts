@@ -7,5 +7,10 @@ export const LOG_PROBES = {
   organization: 'Logprobe Sentinel Organization',
   message: 'LOGPROBE-MESSAGE-7f3a9c41',
   wrongPassword: 'LogProbe-Wrong-Password-7f3a9c41',
-  unknownUser: 'logprobe.unknown.user',
+  // The address a failed sign-in and a password-reset request name (Keycloak must not log it).
+  unknownUser: 'logprobe.unknown.user@example.test',
+  resetAddress: 'logprobe.reset.unknown@example.test',
+  // Request-derived identifiers sent in fields the event log does record (client, protocol values).
+  clientCanary: 'logprobe-client-7f3a9c41',
+  protocolCanary: 'logprobe-protocol-7f3a9c41',
 } as const;

@@ -155,6 +155,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/compose-logs"
           docker compose -f infrastructure/docker/compose.yaml --env-file .env.example logs --no-color > "$RUNNER_TEMP/compose-logs/compose.log"
           node apps/web/e2e/hygiene.ts --since "$E2E_STARTED" "$RUNNER_TEMP/compose-logs"
+          # The other half: failure events must really be in the log (a listener that was not
+          # loaded would also leak nothing), in the allow-listed shape, from this listener only.
+          node apps/web/e2e/log-emission.ts "$RUNNER_TEMP/compose-logs/compose.log"
       # LAUNCH-003 follow-up: screenshots of the anonymous journey at 320, 390, 640, 1280 and
       # 1440 px and at 200% and 400% zoom, with a no-horizontal-overflow assertion on each page.
       - name: LAUNCH-003 responsive evidence (screenshots)

@@ -243,10 +243,10 @@
   "maxDeltaTimeSeconds": 43200,
   "quickLoginCheckMilliSeconds": 1000,
   "minimumQuickLoginWaitSeconds": 60,
-  "eventsEnabled": true,
+  "eventsEnabled": false,
   "eventsExpiration": 604800,
   "browserFlow": "divalhr browser",
-  "eventsListeners": ["jboss-logging"],
+  "eventsListeners": ["divalhr-security-events"],
   "authenticationFlows": [
     {
       "alias": "Account verification options",

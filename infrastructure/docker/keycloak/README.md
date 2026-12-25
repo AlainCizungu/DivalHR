@@ -249,7 +249,7 @@ everyone locally: `kcadm.sh delete attack-detection/brute-force/users -r divalhr
   1 because level 2 is role-conditional.
 - **TOTP policy:** HmacSHA1, 6 digits, 30 s, look-ahead 1, codes not reusable.
 - **Brute force:** failure factor 5, wait increment 60 s, maximum wait 900 s, no permanent lockout.
-- **Events:** login events (7 days) and admin events, without representations.
+- **Events:** administrative events without representations. Login events are written to the log by the `divalhr-security-events` listener (below); the stored login-event table is off.
 - **Messages:** `divalhrMfaEnrollmentRequired` in French and English; Keycloak's own OTP and
   setup pages are used as shipped (keycloak.v2, bilingual). Their accessibility is Keycloak's;
   findings are recorded in the MVP-011 completion report, and there is no custom theme.
@@ -337,12 +337,29 @@ Keycloak administrator, whose own account has MFA in shared environments.
 rejects valid codes. Tell users to set their phone's date and time automatically (the web app's
 MFA-required page says so).
 
-**Monitoring (no codes or secrets are ever in events).**
+**Monitoring (no codes, secrets, e-mail addresses or exact IP addresses are ever in the event log).**
+
+Login and reset events are logged by the `divalhr-security-events` listener (category
+`divalhr.security.events`), which replaces Keycloak's stock `jboss-logging` listener. The stock one
+writes the attempted e-mail address, the exact client IP and the authorization code ID of every failed
+sign-in or reset at WARN. The DivalHR listener keeps what monitoring needs: `type`, `realm`,
+`clientId`, `error`, `userId` (the internal ID, when the account is known), `ipNetwork` (the /24 of an
+IPv4 address, the /48 of an IPv6 address), `ipRef` (a keyed hash that tells one client's requests
+apart while the server runs; the key is random per process, never stored or configured) and the
+protocol facts `auth_method`, `auth_type`, `grant_type`, `response_type`, `response_mode`.
+`secondFactor="true"` marks a failed one-time code. Failures and lock-outs are WARN; password and
+authenticator changes (`RESET_PASSWORD`, `UPDATE_PASSWORD`, `UPDATE_TOTP`, `REMOVE_TOTP`,
+`REMOVE_CREDENTIAL`) and administrative events are INFO, the latter without paths or representations.
+Nothing a request supplies is logged as sent: a client ID is logged only when the realm has that client (otherwise `unknown`), error codes and protocol values only when they are on a fixed list (otherwise `other`), user IDs only in UUID form, and event types as enum names. Remaining text is reduced to a safe character set so a request cannot forge a log line. The e2e job proves both halves: `hygiene.ts` finds no canary value in any log, and `log-emission.ts` finds the failure events actually logged. The realm's
+`eventsEnabled` is off: the stored event table would keep the same personal data in the database.
+Brute-force protection does not depend on events and is unchanged. Existing stored events age out at
+the realm's `eventsExpiration` (7 days); nothing is deleted.
+
 
 | Keycloak event | Meaning | Suggested alert |
 |---|---|---|
-| `LOGIN_ERROR` `invalid_user_credentials` with `selected_credential_id` | Wrong one-time code | Several per user within minutes |
-| `LOGIN_ERROR` `invalid_user_credentials` with `username` | Wrong password | Existing password-spray alerts |
+| `LOGIN_ERROR` `invalid_user_credentials` with `secondFactor="true"` | Wrong one-time code | Several per `userId` within minutes |
+| `LOGIN_ERROR` `invalid_user_credentials` or `user_not_found` without `secondFactor` | Wrong password or unknown account | Spraying: many per `ipRef` or `ipNetwork` within minutes |
 | `LOGIN_ERROR` `user_temporarily_disabled` | Brute-force lockout | Any privileged user |
 | `LOGIN_ERROR` `access_denied` | Privileged user without an authenticator denied | Any occurrence (setup link needed) |
 | Admin event `DELETE` on `users/<id>/credentials/<id>` | Authenticator removed | Every occurrence; the provisioner can no longer do this (Issue #31), so its client as actor means drift |
@@ -357,7 +374,8 @@ Employees are unaffected.
 1. Create the marker role and add it to `platform-admin` and `tenant-admin` as a composite.
 2. Create the browser flow above and bind it as the realm browser flow.
 3. Set the TOTP policy, brute-force settings, `divalhrMfaEnrollmentRequired` in French and English,
-   and enable login and admin events (admin representations off).
+   enable admin events (representations off), set `eventsListeners` to `divalhr-security-events`
+   only (never `jboss-logging`) and `eventsEnabled` to `false`.
 4. Set the three `acr` attributes on the web client.
 5. Protect Keycloak administration itself with MFA, a restricted network and monitored admin
    events.

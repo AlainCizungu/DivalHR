@@ -1165,6 +1165,8 @@ async function fakeRealmAdmin({ legacy = true, extraStep = false, bound = null }
       resetCredentialsFlow: 'reset credentials',
       loginTheme: legacy ? null : 'divalhr',
       displayName: legacy ? 'DivalHR — TEST ENVIRONMENT (synthetic data only)' : 'DivalHR',
+      eventsEnabled: legacy,
+      eventsListeners: legacy ? ['jboss-logging'] : ['divalhr-security-events'],
       resetPasswordAllowed: !legacy,
       actionTokenGeneratedByUserLifespan: legacy ? 300 : 900,
       smtpServer: { host: 'mailpit' },
@@ -1260,6 +1262,16 @@ async function fakeRealmAdmin({ legacy = true, extraStep = false, bound = null }
       let m;
       if (path === '/realms/master/protocol/openid-connect/token')
         return send(200, { access_token: 'op-token' });
+      if (path === '/admin/serverinfo' && req.method === 'GET')
+        return send(200, {
+          providers: {
+            eventsListener: {
+              providers: state.listenerMissing
+                ? { 'jboss-logging': {} }
+                : { 'jboss-logging': {}, 'divalhr-security-events': {} },
+            },
+          },
+        });
       if (path === base && req.method === 'GET') return send(200, state.realm);
       if (path === base && req.method === 'PUT') {
         if (json.resetCredentialsFlow && !state.flows[json.resetCredentialsFlow])
@@ -1347,7 +1359,7 @@ test('LAUNCH-003: keycloak_realm_align.py copies, aligns and binds the reset flo
     assert.match(first.stdout, /reset-otp step: removed/);
     assert.match(
       first.stdout,
-      /realm settings: actionTokenGeneratedByUserLifespan, displayName, loginTheme, resetCredentialsFlow, resetPasswordAllowed set/,
+      /realm settings: actionTokenGeneratedByUserLifespan, displayName, eventsEnabled, eventsListeners, loginTheme, resetCredentialsFlow, resetPasswordAllowed set/,
     );
     assert.match(first.stdout, /sign-in message en: set/);
     assert.match(first.stdout, /sign-in message fr: set/);
@@ -1368,6 +1380,8 @@ test('LAUNCH-003: keycloak_realm_align.py copies, aligns and binds the reset flo
     assert.equal(state.realm.resetCredentialsFlow, ALIGNED);
     assert.equal(state.realm.loginTheme, 'divalhr');
     assert.equal(state.realm.displayName, 'DivalHR');
+    assert.deepEqual(state.realm.eventsListeners, ['divalhr-security-events']);
+    assert.equal(state.realm.eventsEnabled, false);
     assert.equal(state.realm.resetPasswordAllowed, true);
     assert.deepEqual(
       state.realm.smtpServer,
@@ -1756,6 +1770,12 @@ async function fakeKeycloakRealms({ corrupt = false, dropMessages = false } = {}
       };
       if (path === '/realms/master/protocol/openid-connect/token')
         return send(200, { access_token: 'op-token' });
+      if (path === '/admin/serverinfo' && req.method === 'GET')
+        return send(200, {
+          providers: {
+            eventsListener: { providers: { 'jboss-logging': {}, 'divalhr-security-events': {} } },
+          },
+        });
       if (path === '/admin/realms' && req.method === 'POST') {
         if (state.realms[json.realm]) return send(409, { error: 'exists' });
         if (importRealm(json) === 'conflict') return send(409, { error: 'group id exists' });
@@ -1986,12 +2006,73 @@ test('R253-2: the migration rehearsal never runs outside a rehearsal or against 
   }
 });
 
+test('LAUNCH-003: keycloak_realm_align.py never switches the event listener to one the server lacks', async () => {
+  const fake = await fakeRealmAdmin({ legacy: true });
+  try {
+    fake.state.listenerMissing = true;
+    const run = await runAsync('python3', [ALIGN, fake.base, aiSecrets(null)]);
+    assert.notEqual(run.status, 0);
+    assert.match(
+      run.stdout + run.stderr,
+      /does not provide the 'divalhr-security-events' event listener/,
+    );
+    assert.deepEqual(fake.state.realm.eventsListeners, ['jboss-logging']);
+    assert.equal(fake.state.realm.eventsEnabled, true);
+    assert.equal(fake.state.realm.resetPasswordAllowed, false, 'nothing was bound or enabled');
+    assert.deepEqual(writes(fake), [], 'the check comes before the first write of any kind');
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('LAUNCH-003: keycloak_realm_align.py checks the listener even when the realm is already aligned', async () => {
+  const fake = await fakeRealmAdmin({ legacy: false });
+  try {
+    const dir = aiSecrets(null);
+    assert.equal((await runAsync('python3', [ALIGN, fake.base, dir])).status, 0);
+    fake.state.log.length = 0;
+    fake.state.listenerMissing = true;
+    for (const extra of [[], ['--stop-before-bind']]) {
+      const run = await runAsync('python3', [ALIGN, fake.base, dir, ...extra]);
+      assert.notEqual(run.status, 0, extra.join(' '));
+      assert.match(run.stdout + run.stderr, /does not provide the 'divalhr-security-events'/);
+    }
+    assert.deepEqual(writes(fake), [], 'no write of any kind when the listener is missing');
+  } finally {
+    fake.server.close();
+  }
+});
+
+test('LAUNCH-003: keycloak_realm_align.py replaces only the stock listener and is idempotent', async () => {
+  const fake = await fakeRealmAdmin({ legacy: true });
+  try {
+    fake.state.realm.eventsListeners = ['jboss-logging', 'email-audit'];
+    const dir = aiSecrets(null);
+    assert.equal((await runAsync('python3', [ALIGN, fake.base, dir])).status, 0);
+    assert.deepEqual(fake.state.realm.eventsListeners, ['email-audit', 'divalhr-security-events']);
+    assert.equal(fake.state.realm.eventsEnabled, false);
+    fake.state.log.length = 0;
+    const again = await runAsync('python3', [ALIGN, fake.base, dir]);
+    assert.equal(again.status, 0, again.stdout + again.stderr);
+    assert.match(again.stdout, /realm settings: present/);
+    assert.equal(
+      writes(fake).filter((line) => line === 'PUT /admin/realms/divalhr-test').length,
+      0,
+      'a second run writes no realm settings',
+    );
+  } finally {
+    fake.server.close();
+  }
+});
+
 test('R253-2: the legacy realm fixture is the previous template: the current one differs in exactly the aligned settings', () => {
   const legacy = JSON.parse(read('ops/hr-dev/rehearsal/realm-divalhr-test-legacy.json'));
   const current = JSON.parse(JSON.stringify(realm));
   current.resetPasswordAllowed = false;
   delete current.loginTheme;
   current.displayName = legacy.displayName;
+  current.eventsEnabled = legacy.eventsEnabled;
+  current.eventsListeners = legacy.eventsListeners;
   current.smtpServer.fromDisplayName = legacy.smtpServer.fromDisplayName;
   delete current.actionTokenGeneratedByUserLifespan;
   delete current.localizationTexts.en.divalhrSignInFailed;
