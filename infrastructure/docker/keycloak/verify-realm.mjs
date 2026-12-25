@@ -35,6 +35,8 @@ export const PROVISIONER_CLIENT = 'divalhr-core-provisioner';
 export const CAPABILITY_CLIENT = 'divalhr-provisioning';
 export const CAPABILITY_ROLE = 'provision-invitations';
 export const EXTENSION_ID = 'divalhr-provisioning';
+/** LAUNCH-003: the event listener that replaces `jboss-logging` (no e-mail address or exact IP in logs). */
+export const EVENT_LISTENER_ID = 'divalhr-security-events';
 /** Invitation role groups and the only realm roles each may grant (PR #32 review). */
 export const INVITATION_GROUPS = {
   'divalhr-role-employee': { direct: ['employee'], effective: ['employee'] },
@@ -224,8 +226,10 @@ export async function collect(get, getRoot) {
   const restExtensions = Object.keys(
     serverInfo?.providers?.['realm-restapi-extension']?.providers ?? {},
   );
+  const eventListeners = Object.keys(serverInfo?.providers?.eventsListener?.providers ?? {});
   return {
     realm,
+    eventListeners,
     executions,
     resetFlow,
     resetExecutions,
@@ -489,6 +493,21 @@ export const RULES = [
         );
       }),
   ],
+  [
+    // LAUNCH-003 event-log privacy: Keycloak's stock log listener writes the attempted e-mail address,
+    // the exact client IP and the authorization code ID of every failed sign-in or reset, and the
+    // event store keeps them in the database. The realm instead lists the DivalHR listener, which
+    // logs the event, realm, client, error, internal user ID, a coarse network and an IP reference,
+    // and the store is off. The listener must also be installed: switching to a missing one would
+    // silence monitoring.
+    'event-log-privacy',
+    (s) =>
+      Array.isArray(s.realm.eventsListeners) &&
+      s.realm.eventsListeners.includes(EVENT_LISTENER_ID) &&
+      !s.realm.eventsListeners.includes('jboss-logging') &&
+      s.realm.eventsEnabled === false &&
+      s.eventListeners.includes(EVENT_LISTENER_ID),
+  ],
   ['provisioning-extension-deployed', (s) => s.provisioning.restExtensions.includes(EXTENSION_ID)],
   [
     'provisioning-capability',
@@ -550,11 +569,11 @@ export const RULES = [
     },
   ],
   [
+    // Administrative events stay on, without representations. Login events reach the log through the
+    // DivalHR listener (rule event-log-privacy), so the stored login-event table is off: it would
+    // keep attempted e-mail addresses and exact IP addresses in the database.
     'login-and-admin-events',
-    (s) =>
-      s.realm.eventsEnabled === true &&
-      s.realm.adminEventsEnabled === true &&
-      s.realm.adminEventsDetailsEnabled === false,
+    (s) => s.realm.adminEventsEnabled === true && s.realm.adminEventsDetailsEnabled === false,
   ],
 ];
 

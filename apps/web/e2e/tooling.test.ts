@@ -240,6 +240,8 @@ void describe('hygiene check (A75-3)', () => {
       LOG_PROBES.organization,
       LOG_PROBES.message,
       LOG_PROBES.wrongPassword,
+      LOG_PROBES.unknownUser,
+      LOG_PROBES.resetAddress,
     ]) {
       assert.deepEqual(kinds(composeLog, `request body ${probe}`), [
         'privacy probe value in a log',

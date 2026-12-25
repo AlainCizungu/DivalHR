@@ -70,7 +70,11 @@ function effectiveClientRoles(realm, user, clientId) {
   return [...roles];
 }
 
-function fakeAdminApi(realm, extensions = ['divalhr-provisioning']) {
+function fakeAdminApi(
+  realm,
+  extensions = ['divalhr-provisioning'],
+  listeners = ['jboss-logging', 'divalhr-security-events'],
+) {
   // Keycloak creates realm-management itself; the export omits it.
   const clients = () =>
     [...realm.clients, { clientId: 'realm-management' }].map((c) => ({ ...c, id: c.clientId }));
@@ -151,15 +155,21 @@ function fakeAdminApi(realm, extensions = ['divalhr-provisioning']) {
   const getRoot = async (path) => {
     if (path !== '/serverinfo') throw new Error(`unexpected root path ${path}`);
     const providers = Object.fromEntries(extensions.map((id) => [id, {}]));
-    return { providers: { 'realm-restapi-extension': { providers } } };
+    const eventsListener = Object.fromEntries(listeners.map((id) => [id, {}]));
+    return {
+      providers: {
+        'realm-restapi-extension': { providers },
+        eventsListener: { providers: eventsListener },
+      },
+    };
   };
   return { get, getRoot };
 }
 
-async function statuses(mutate = () => {}, mode = 'final', extensions, base = REALM) {
+async function statuses(mutate = () => {}, mode = 'final', extensions, base = REALM, listeners) {
   const realm = structuredClone(base);
   mutate(realm);
-  const api = fakeAdminApi(realm, extensions);
+  const api = fakeAdminApi(realm, extensions, listeners);
   return Object.fromEntries(
     evaluate(await collect(api.get, api.getRoot), mode).map(({ rule, status }) => [rule, status]),
   );
@@ -280,6 +290,11 @@ test('each misconfiguration fails its rule', async () => {
     ['sign-in-theme-and-recovery', (r) => (r.resetPasswordAllowed = false)],
     ['sign-in-theme-and-recovery', (r) => (r.actionTokenGeneratedByUserLifespan = 86400)],
     ['sign-in-theme-and-recovery', (r) => delete r.localizationTexts.fr.divalhrSignInFailed],
+    ['event-log-privacy', (r) => (r.eventsListeners = ['jboss-logging'])],
+    ['event-log-privacy', (r) => r.eventsListeners.push('jboss-logging')],
+    ['event-log-privacy', (r) => (r.eventsListeners = [])],
+    ['event-log-privacy', (r) => (r.eventsEnabled = true)],
+    ['event-log-privacy', (r) => delete r.eventsListeners],
   ];
   for (const [rule, mutate] of cases) {
     const all = await results(mutate);
@@ -655,4 +670,11 @@ test('a missing sign-in or recovery setting in the hr-dev template fails CI, not
     const all = await statuses(mutate, 'final', undefined, HR_DEV_REALM);
     assert.equal(all['sign-in-theme-and-recovery'], 'FAIL', name);
   }
+});
+
+test('event-log-privacy: the realm must not use the listener when the server does not provide it', async () => {
+  const all = await statuses(undefined, 'final', undefined, REALM, ['jboss-logging']);
+  assert.equal(all['event-log-privacy'], 'FAIL');
+  const ok = await statuses(undefined, 'final', undefined, REALM, ['divalhr-security-events']);
+  assert.equal(ok['event-log-privacy'], 'PASS');
 });

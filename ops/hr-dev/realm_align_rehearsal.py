@@ -70,7 +70,7 @@ SETTINGS = [
     "loginTheme", "displayName", "resetPasswordAllowed", "resetCredentialsFlow", "browserFlow", "registrationFlow",
     "directGrantFlow", "clientAuthenticationFlow", "dockerAuthenticationFlow", "firstBrokerLoginFlow",
     "passwordPolicy", "bruteForceProtected", "sslRequired", "enabled", "internationalizationEnabled",
-    "defaultLocale", "supportedLocales", "eventsEnabled", "otpPolicyType", "otpPolicyDigits",
+    "defaultLocale", "supportedLocales", "eventsEnabled", "eventsListeners", "otpPolicyType", "otpPolicyDigits",
     "otpPolicyPeriod", "otpPolicyAlgorithm", "loginWithEmailAllowed", "registrationAllowed",
     "actionTokenGeneratedByUserLifespan",
 ]
@@ -381,6 +381,10 @@ def scenario(kc):
         "legacy realm: password reset off, no theme, bound to the original reset flow",
     )
     check(
+        s["eventsEnabled"] is True and s["eventsListeners"] == ["jboss-logging"],
+        "legacy realm: the stock event listener (attempted e-mail addresses, exact IPs) and the event store are on",
+    )
+    check(
         "TEST ENVIRONMENT" in (s.get("displayName") or ""),
         "legacy realm: the customer-facing name still carries the old environment wording",
     )
@@ -414,6 +418,10 @@ def scenario(kc):
     check(
         a["displayName"] == "DivalHR",
         "after the full run: the customer-facing name is DivalHR, with no environment wording",
+    )
+    check(
+        a["eventsListeners"] == ["divalhr-security-events"] and a["eventsEnabled"] is False,
+        "after the full run: login events go through the privacy-safe listener only, the event store is off",
     )
     check(aligned(kc, OK_REALM, a["resetCredentialsFlow"]), "the realm's actively bound flow is verified aligned")
     check(originals(after) == originals(before), "the original flows are preserved row for row (ids included)")

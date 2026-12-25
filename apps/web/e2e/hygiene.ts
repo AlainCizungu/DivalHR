@@ -128,7 +128,8 @@ export function scanText(file: string, text: string, codes: Set<string>): Findin
     if (secret && text.includes(secret)) findings.push({ file, kind: 'TOTP seed' });
   }
   // Launch gate: values the log-privacy test sent (a form message, a contact address, a wrong
-  // password) must not be in any captured log. Playwright output is exempt: the test types them.
+  // password, the address of a failed sign-in or reset request) must not be in any captured log.
+  // Playwright output is exempt: the test types them.
   if (!isPlaywrightOutput(file)) {
     for (const probe of [
       LOG_PROBES.contactName,
@@ -136,6 +137,8 @@ export function scanText(file: string, text: string, codes: Set<string>): Findin
       LOG_PROBES.organization,
       LOG_PROBES.message,
       LOG_PROBES.wrongPassword,
+      LOG_PROBES.unknownUser,
+      LOG_PROBES.resetAddress,
     ]) {
       if (text.includes(probe)) findings.push({ file, kind: 'privacy probe value in a log' });
     }

@@ -19,7 +19,14 @@ idempotently, on every deployment. The end state is:
 4. a recovery link lives 900 seconds (`actionTokenGeneratedByUserLifespan`);
 5. the realm's French and English texts include the one generic sign-in failure message
    (`divalhrSignInFailed`) that the theme shows. Each text is added to the locale's existing
-   messages, which are read first and written back unchanged apart from that one key.
+   messages, which are read first and written back unchanged apart from that one key;
+6. the realm's customer-facing name is plain `DivalHR`;
+7. login and reset events go to the log through the `divalhr-security-events` listener, which
+   replaces `jboss-logging` (that one logs attempted e-mail addresses, exact client IPs and
+   authorization code IDs), and the stored login-event table is off. The listener must be installed
+   (the image carries it): the script checks the server info first and otherwise stops, so
+   monitoring is never silenced. Other listeners are kept. Stored events are not deleted; they age
+   out at the realm's expiry.
 
 Keycloak refuses to add or remove steps in a built-in flow, which is what the imported flows are.
 So when the bound reset flow is not already aligned, the script copies it to a flow of its own
@@ -61,6 +68,10 @@ THEME = "divalhr"
 # customer-facing wording. The SMTP sender display name is NOT aligned here: that would mean
 # rewriting the realm's SMTP settings object, which this script never touches.
 DISPLAY_NAME = "DivalHR"
+# LAUNCH-003 event-log privacy: the stock listener logs attempted e-mail addresses, exact client IPs and
+# authorization code IDs; the DivalHR listener (in the provisioning extension JAR) logs none of them.
+EVENT_LISTENER = "divalhr-security-events"
+STOCK_LISTENER = "jboss-logging"
 ORIGINAL_FLOW = "reset credentials"
 ALIGNED_FLOW = "divalhr reset credentials"
 FIRST_STEPS = ["reset-credentials-choose-user", "reset-credential-email", "reset-password"]
@@ -75,6 +86,24 @@ SIGN_IN_FAILED = {
     "en": "Sign-in failed. Check your details and try again.",
     "fr": "Connexion impossible. Vérifiez vos informations et réessayez.",
 }
+
+
+def listener_installed(realm, token):
+    """True when the running Keycloak provides the DivalHR event listener (server info)."""
+    root = realm.split("/admin/realms/")[0]
+    status, info, _ = call("GET", f"{root}/admin/serverinfo", token)
+    if status != 200 or not isinstance(info, dict):
+        return False
+    providers = ((info.get("providers") or {}).get("eventsListener") or {}).get("providers") or {}
+    return EVENT_LISTENER in providers
+
+
+def aligned_listeners(current):
+    """The realm's listeners with the stock one replaced by the DivalHR one; others stay, in order."""
+    listeners = [name for name in (current or []) if name != STOCK_LISTENER]
+    if EVENT_LISTENER not in listeners:
+        listeners.append(EVENT_LISTENER)
+    return listeners
 
 
 def quote(alias):
@@ -323,6 +352,16 @@ def main() -> None:
         wanted["displayName"] = DISPLAY_NAME
     if current.get("displayNameHtml"):
         wanted["displayNameHtml"] = ""
+    listeners = aligned_listeners(current.get("eventsListeners"))
+    if listeners != (current.get("eventsListeners") or []) or current.get("eventsEnabled") is not False:
+        # Never switch to a listener the server does not provide: that would silence monitoring.
+        if not listener_installed(realm, token):
+            fail(
+                f"the running Keycloak does not provide the '{EVENT_LISTENER}' event listener; "
+                "deploy the image that carries it first, then run this again (nothing else was changed)"
+            )
+        wanted["eventsListeners"] = listeners
+        wanted["eventsEnabled"] = False
     if current.get("resetPasswordAllowed") is not True:
         wanted["resetPasswordAllowed"] = True
     if current.get("actionTokenGeneratedByUserLifespan") != LIFESPAN:
@@ -341,12 +380,15 @@ def main() -> None:
         status != 200
         or final.get("loginTheme") != THEME
         or final.get("displayName") != DISPLAY_NAME
+        or EVENT_LISTENER not in (final.get("eventsListeners") or [])
+        or STOCK_LISTENER in (final.get("eventsListeners") or [])
+        or final.get("eventsEnabled") is not False
         or final.get("displayNameHtml")
         or final.get("resetPasswordAllowed") is not True
         or final.get("actionTokenGeneratedByUserLifespan") != LIFESPAN
         or not is_aligned(realm, token, final.get("resetCredentialsFlow", ""))
     ):
-        fail("the realm does not end with the theme, the customer-facing name, password reset, the recovery-link lifetime and the second factor on reset")
+        fail("the realm does not end with the theme, the customer-facing name, the privacy-safe event listener, password reset, the recovery-link lifetime and the second factor on reset")
     print("reset second factor: verified")
 
 
