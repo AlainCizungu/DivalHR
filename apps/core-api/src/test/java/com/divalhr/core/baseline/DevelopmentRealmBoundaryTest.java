@@ -355,7 +355,12 @@ class DevelopmentRealmBoundaryTest {
     assertThat(realm.path("ssoSessionMaxLifespan").asInt()).isEqualTo(36000);
     assertThat(realm.path("ssoSessionIdleTimeout").asInt()).isEqualTo(1800);
 
-    assertThat(realm.path("eventsEnabled").asBoolean()).isTrue();
+    // LAUNCH-003: login events go to the log through the privacy-safe listener; the stored event
+    // table (attempted e-mail addresses, exact IPs) is off.
+    assertThat(realm.path("eventsEnabled").asBoolean(true)).isFalse();
+    assertThat(realm.path("eventsListeners"))
+        .extracting(node -> node.asText())
+        .containsExactly("divalhr-security-events");
     assertThat(realm.path("adminEventsEnabled").asBoolean()).isTrue();
     // Representations of admin changes may carry personal data; they are not stored.
     assertThat(realm.path("adminEventsDetailsEnabled").asBoolean(true)).isFalse();
