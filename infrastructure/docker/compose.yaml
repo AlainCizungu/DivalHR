@@ -11,7 +11,7 @@ name: divalhr
 
 services:
   postgres:
-    image: postgres:17.11@sha256:d74eeac9a635390a49bc21bd49fccd973de707e2a53a76ac49b552b8712ec46f
+    image: postgres:17.12@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
     environment:
       POSTGRES_USER: ${POSTGRES_ADMIN_USER:?}
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?}
@@ -74,7 +74,7 @@ services:
   mailpit:
     # Catches every email of the stack (invitations from the Core API, password setup from
     # Keycloak); nothing leaves the machine. SMTP is reachable only inside the compose network.
-    image: axllent/mailpit:v1.29.6@sha256:0b5c5f7ffd3c93474baa7fd3869c1462e5a3d03256ed0933dfc0e7d81d794036
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     environment:
       MP_MAX_MESSAGES: '500'
     ports:
